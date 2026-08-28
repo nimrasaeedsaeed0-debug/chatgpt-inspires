@@ -7,29 +7,25 @@ import { MessageItem } from './MessageItem';
 interface MessageListProps {
   messages: Message[];
   onRegenerate: () => void;
-  onEditPrompt: (content: string) => void;
 }
 
-export const MessageList: React.FC<MessageListProps> = ({
-  messages,
-  onRegenerate,
-  onEditPrompt,
-}) => {
+export const MessageList: React.FC<MessageListProps> = ({ messages, onRegenerate }) => {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, messages[messages.length - 1]?.content]);
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6">
-      <div className="max-w-3xl mx-auto space-y-6">
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4 sm:py-6">
+      <div className="mx-auto w-full max-w-3xl">
         {messages.map((message, index) => (
           <MessageItem
             key={message.id || index}
             message={message}
-            onRegenerate={index === messages.length - 1 && message.role === 'assistant' ? onRegenerate : undefined}
-            onEditPrompt={message.role === 'user' ? onEditPrompt : undefined}
+            onRegenerate={
+              index === messages.length - 1 && message.role === 'assistant' ? onRegenerate : undefined
+            }
           />
         ))}
         <div ref={bottomRef} className="h-4" />

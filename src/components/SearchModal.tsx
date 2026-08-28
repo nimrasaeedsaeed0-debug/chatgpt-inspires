@@ -32,10 +32,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-start justify-center pt-20 px-4 animate-in fade-in select-none">
-      <div className="bg-[#1e1e1e] border border-[#333333] w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-3 pt-20 backdrop-blur-sm">
+      <div className="flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#3a3a3a] bg-[#212121] shadow-2xl">
         {/* Search Input Bar */}
-        <div className="flex items-center px-4 py-3 border-b border-[#2d2d2d] gap-3">
+        <div className="flex items-center gap-3 border-b border-[#333333] px-4 py-3">
           <Search className="w-5 h-5 text-zinc-400" />
           <input
             type="text"
@@ -43,18 +43,18 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search conversations and messages..."
             autoFocus
-            className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
+            className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 outline-none"
           />
           <button
             onClick={onClose}
-            className="p-1 hover:bg-[#2c2c2c] rounded-lg text-zinc-400 hover:text-white"
+            className="rounded-lg p-1 text-zinc-400 transition hover:bg-[#303030] hover:text-white"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Results List */}
-        <div className="max-h-96 overflow-y-auto p-2 space-y-1">
+        <div className="max-h-96 space-y-1 overflow-y-auto p-2">
           {filteredConversations.length === 0 ? (
             <div className="py-8 text-center text-xs text-zinc-500">
               No conversations found matching "{query}"
@@ -67,10 +67,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   onSelectConversation(conv.id);
                   onClose();
                 }}
-                className="flex items-center justify-between p-3 rounded-xl hover:bg-[#282828] cursor-pointer group transition"
+                className="group flex cursor-pointer items-center justify-between rounded-xl p-3 transition hover:bg-[#2f2f2f]"
               >
                 <div className="flex items-center gap-3 overflow-hidden">
-                  <div className="w-8 h-8 rounded-lg bg-[#2a2a2a] flex items-center justify-center text-zinc-400 flex-shrink-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#303030] text-zinc-400">
                     <MessageSquare className="w-4 h-4" />
                   </div>
                   <div className="truncate">

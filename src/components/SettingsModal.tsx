@@ -1,18 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
-import {
-  X,
-  User,
-  Key,
-  Sliders,
-  Database,
-  Download,
-  Trash2,
-  Check,
-  Sparkles,
-} from 'lucide-react';
-import { Conversation, UserSettings } from '../lib/types';
+import React, { useEffect, useState } from 'react';
+import { Check, Database, Download, Sliders, Trash2, User, X } from 'lucide-react';
+import { Conversation, ModelType, UserSettings } from '../lib/types';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -31,285 +21,197 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   conversations,
   onClearAllConversations,
 }) => {
-  const [activeTab, setActiveTab] = useState<'general' | 'api' | 'instructions' | 'data'>('general');
-  const [formData, setFormData] = useState<UserSettings>({ ...settings });
+  const [activeTab, setActiveTab] = useState<'general' | 'instructions' | 'data'>('general');
+  const [formData, setFormData] = useState<UserSettings>(settings);
   const [savedFeedback, setSavedFeedback] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) setFormData(settings);
+  }, [isOpen, settings]);
 
   if (!isOpen) return null;
 
   const handleSave = () => {
     onSaveSettings(formData);
     setSavedFeedback(true);
-    setTimeout(() => setSavedFeedback(false), 2000);
+    setTimeout(() => setSavedFeedback(false), 1800);
   };
 
   const handleExportJSON = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(conversations, null, 2));
+    const dataStr =
+      'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(conversations, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `chatgpt_export_${new Date().toISOString().slice(0, 10)}.json`);
+    downloadAnchor.setAttribute(
+      'download',
+      `chatgpt_export_${new Date().toISOString().slice(0, 10)}.json`
+    );
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
   };
 
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-in fade-in select-none">
-      <div className="bg-[#171717] border border-[#2f2f2f] w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[520px]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#2a2a2a]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
+      <div className="flex h-[min(620px,calc(100dvh-24px))] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#3a3a3a] bg-[#212121] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#333333] px-5 py-4">
           <h2 className="text-base font-semibold text-white">Settings</h2>
           <button
             onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-white rounded-lg hover:bg-[#252525]"
+            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-[#303030] hover:text-white"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Modal Body */}
-        <div className="flex flex-1 overflow-hidden">
-          {/* Tabs Sidebar */}
-          <div className="w-48 bg-[#121212] border-r border-[#262626] p-2 space-y-1">
-            <button
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          <nav className="flex shrink-0 gap-1 border-b border-[#333333] bg-[#171717] p-2 sm:w-48 sm:flex-col sm:border-b-0 sm:border-r">
+            <TabButton
+              active={activeTab === 'general'}
+              icon={<User className="h-4 w-4" />}
+              label="General"
               onClick={() => setActiveTab('general')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition text-left ${
-                activeTab === 'general' ? 'bg-[#252525] text-white' : 'text-zinc-400 hover:bg-[#1a1a1a] hover:text-zinc-200'
-              }`}
-            >
-              <User className="w-4 h-4" />
-              <span>General</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('api')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition text-left ${
-                activeTab === 'api' ? 'bg-[#252525] text-white' : 'text-zinc-400 hover:bg-[#1a1a1a] hover:text-zinc-200'
-              }`}
-            >
-              <Key className="w-4 h-4 text-emerald-400" />
-              <span>API & Models</span>
-            </button>
-
-            <button
+            />
+            <TabButton
+              active={activeTab === 'instructions'}
+              icon={<Sliders className="h-4 w-4" />}
+              label="Instructions"
               onClick={() => setActiveTab('instructions')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition text-left ${
-                activeTab === 'instructions' ? 'bg-[#252525] text-white' : 'text-zinc-400 hover:bg-[#1a1a1a] hover:text-zinc-200'
-              }`}
-            >
-              <Sliders className="w-4 h-4" />
-              <span>Custom Instructions</span>
-            </button>
-
-            <button
+            />
+            <TabButton
+              active={activeTab === 'data'}
+              icon={<Database className="h-4 w-4" />}
+              label="Data"
               onClick={() => setActiveTab('data')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition text-left ${
-                activeTab === 'data' ? 'bg-[#252525] text-white' : 'text-zinc-400 hover:bg-[#1a1a1a] hover:text-zinc-200'
-              }`}
-            >
-              <Database className="w-4 h-4" />
-              <span>Data Controls</span>
-            </button>
-          </div>
+            />
+          </nav>
 
-          {/* Content Area */}
-          <div className="flex-1 p-6 overflow-y-auto space-y-6 text-sm text-zinc-200">
-            {/* General Tab */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 text-sm text-zinc-200">
             {activeTab === 'general' && (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">Display Name</label>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                    Display name
+                  </label>
                   <input
                     type="text"
                     value={formData.userName}
-                    onChange={(e) => setFormData({ ...formData, userName: e.target.value })}
-                    className="w-full bg-[#212121] border border-[#333333] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    onChange={(event) => setFormData({ ...formData, userName: event.target.value })}
+                    className="w-full rounded-xl border border-[#444444] bg-[#2f2f2f] px-3 py-2 text-sm text-white outline-none transition focus:border-[#666666]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">Plan Tier</label>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                    Default model
+                  </label>
                   <select
-                    value={formData.userTier}
-                    onChange={(e) => setFormData({ ...formData, userTier: e.target.value })}
-                    className="w-full bg-[#212121] border border-[#333333] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    value={formData.defaultModel}
+                    onChange={(event) =>
+                      setFormData({ ...formData, defaultModel: event.target.value as ModelType })
+                    }
+                    className="w-full rounded-xl border border-[#444444] bg-[#2f2f2f] px-3 py-2 text-sm text-white outline-none transition focus:border-[#666666]"
                   >
-                    <option value="Plus">Plus ($20/mo)</option>
-                    <option value="Team">Team</option>
-                    <option value="Enterprise">Enterprise</option>
-                    <option value="Free">Free</option>
+                    <option value="instant">Instant</option>
+                    <option value="thinking">Thinking</option>
+                    <option value="gpt-4o">GPT-4o</option>
+                    <option value="gpt-4o-mini">GPT-4o mini</option>
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">Theme</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, theme: 'dark' })}
-                      className={`p-2.5 rounded-xl border text-xs font-medium transition ${
-                        formData.theme === 'dark'
-                          ? 'border-emerald-500 bg-[#252525] text-white'
-                          : 'border-[#333333] bg-[#1a1a1a] text-zinc-400'
-                      }`}
-                    >
-                      🌙 Dark (OLED / Pitch Black)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, theme: 'system' })}
-                      className={`p-2.5 rounded-xl border text-xs font-medium transition ${
-                        formData.theme === 'system'
-                          ? 'border-emerald-500 bg-[#252525] text-white'
-                          : 'border-[#333333] bg-[#1a1a1a] text-zinc-400'
-                      }`}
-                    >
-                      💻 System Default
-                    </button>
-                  </div>
-                </div>
+                <label className="flex items-center justify-between rounded-xl border border-[#3a3a3a] bg-[#262626] p-3">
+                  <span>
+                    <span className="block font-medium text-white">Sound effects</span>
+                    <span className="block text-xs text-zinc-400">Used only for local browser feedback.</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={formData.soundEffects}
+                    onChange={(event) =>
+                      setFormData({ ...formData, soundEffects: event.target.checked })
+                    }
+                    className="h-4 w-4 accent-[#10a37f]"
+                  />
+                </label>
               </div>
             )}
 
-            {/* API & Models Tab */}
-            {activeTab === 'api' && (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">Provider Engine</label>
-                  <select
-                    value={formData.apiProvider}
-                    onChange={(e) => setFormData({ ...formData, apiProvider: e.target.value as any })}
-                    className="w-full bg-[#212121] border border-[#333333] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="mock">⚡ Built-in Intelligent Simulator (No Key Needed)</option>
-                    <option value="openai">OpenAI Official API (GPT-4o, o1-mini)</option>
-                    <option value="gemini">Google Gemini API (Gemini 1.5 Flash)</option>
-                    <option value="custom">Custom Compatible Endpoint (Ollama / LocalAI)</option>
-                  </select>
-                </div>
-
-                {formData.apiProvider === 'openai' && (
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-400 mb-1">OpenAI API Key</label>
-                    <input
-                      type="password"
-                      placeholder="sk-proj-..."
-                      value={formData.apiKey}
-                      onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
-                      className="w-full bg-[#212121] border border-[#333333] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
-                    />
-                    <span className="text-[11px] text-zinc-500 mt-1 block">
-                      Keys are stored in this browser's localStorage. Use a restricted test key only.
-                    </span>
-                  </div>
-                )}
-
-                {formData.apiProvider === 'gemini' && (
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-400 mb-1">Gemini API Key</label>
-                    <input
-                      type="password"
-                      placeholder="AIzaSy..."
-                      value={formData.geminiApiKey}
-                      onChange={(e) => setFormData({ ...formData, geminiApiKey: e.target.value })}
-                      className="w-full bg-[#212121] border border-[#333333] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                )}
-
-                {formData.apiProvider === 'custom' && (
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-400 mb-1">Custom Base URL</label>
-                    <input
-                      type="text"
-                      placeholder="http://localhost:11434/v1"
-                      value={formData.customBaseUrl}
-                      onChange={(e) => setFormData({ ...formData, customBaseUrl: e.target.value })}
-                      className="w-full bg-[#212121] border border-[#333333] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Custom Instructions */}
             {activeTab === 'instructions' && (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">
-                    What would you like ChatGPT to know about you to provide better responses?
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                    What should ChatGPT know about you?
                   </label>
                   <textarea
-                    rows={3}
-                    value={formData.customInstructions?.aboutUser || ''}
-                    onChange={(e) =>
+                    rows={5}
+                    value={formData.customInstructions.aboutUser}
+                    onChange={(event) =>
                       setFormData({
                         ...formData,
                         customInstructions: {
                           ...formData.customInstructions,
-                          aboutUser: e.target.value,
+                          aboutUser: event.target.value,
                         },
                       })
                     }
-                    className="w-full bg-[#212121] border border-[#333333] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 leading-relaxed"
+                    className="w-full resize-none rounded-xl border border-[#444444] bg-[#2f2f2f] p-3 text-sm leading-6 text-white outline-none transition focus:border-[#666666]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">
-                    How would you like ChatGPT to respond?
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                    How should ChatGPT respond?
                   </label>
                   <textarea
-                    rows={3}
-                    value={formData.customInstructions?.responseStyle || ''}
-                    onChange={(e) =>
+                    rows={5}
+                    value={formData.customInstructions.responseStyle}
+                    onChange={(event) =>
                       setFormData({
                         ...formData,
                         customInstructions: {
                           ...formData.customInstructions,
-                          responseStyle: e.target.value,
+                          responseStyle: event.target.value,
                         },
                       })
                     }
-                    className="w-full bg-[#212121] border border-[#333333] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 leading-relaxed"
+                    className="w-full resize-none rounded-xl border border-[#444444] bg-[#2f2f2f] p-3 text-sm leading-6 text-white outline-none transition focus:border-[#666666]"
                   />
                 </div>
               </div>
             )}
 
-            {/* Data Controls */}
             {activeTab === 'data' && (
               <div className="space-y-4">
-                <div className="p-4 bg-[#1e1e1e] border border-[#2c2c2c] rounded-xl flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-[#3a3a3a] bg-[#262626] p-4">
                   <div>
-                    <div className="font-semibold text-sm text-white">Export Data</div>
-                    <div className="text-xs text-zinc-400">Download all conversations as a JSON file.</div>
+                    <div className="font-semibold text-white">Export chats</div>
+                    <div className="text-xs text-zinc-400">Download saved conversations as JSON.</div>
                   </div>
                   <button
                     onClick={handleExportJSON}
-                    className="flex items-center gap-2 px-3 py-2 bg-[#2a2a2a] hover:bg-[#383838] text-white rounded-lg text-xs font-medium transition"
+                    className="flex items-center gap-2 rounded-lg bg-[#383838] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#444444]"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Export</span>
+                    <Download className="h-3.5 w-3.5" />
+                    Export
                   </button>
                 </div>
 
-                <div className="p-4 bg-[#1e1e1e] border border-rose-900/30 rounded-xl flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-red-900/40 bg-[#262626] p-4">
                   <div>
-                    <div className="font-semibold text-sm text-rose-400">Delete all chats</div>
-                    <div className="text-xs text-zinc-400">Permanently clear conversation history.</div>
+                    <div className="font-semibold text-red-300">Delete all chats</div>
+                    <div className="text-xs text-zinc-400">Clear saved conversation history.</div>
                   </div>
                   <button
                     onClick={() => {
-                      if (confirm('Are you sure you want to delete all chat history?')) {
+                      if (confirm('Delete all saved chats?')) {
                         onClearAllConversations();
                         onClose();
                       }
                     }}
-                    className="flex items-center gap-2 px-3 py-2 bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white rounded-lg text-xs font-medium transition"
+                    className="flex items-center gap-2 rounded-lg bg-red-500/15 px-3 py-2 text-xs font-medium text-red-200 transition hover:bg-red-600 hover:text-white"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Clear All</span>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Clear
                   </button>
                 </div>
               </div>
@@ -317,22 +219,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-3 border-t border-[#2a2a2a] bg-[#141414]">
+        <div className="flex items-center justify-end gap-3 border-t border-[#333333] bg-[#171717] px-5 py-3">
           {savedFeedback && (
-            <span className="text-xs text-emerald-400 flex items-center gap-1">
-              <Check className="w-3.5 h-3.5" /> Settings saved!
+            <span className="flex items-center gap-1 text-xs text-[#10a37f]">
+              <Check className="h-3.5 w-3.5" />
+              Saved
             </span>
           )}
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-[#252525] hover:bg-[#303030] text-zinc-300 rounded-xl text-xs font-medium transition"
+            className="rounded-xl bg-[#2f2f2f] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-[#3a3a3a]"
           >
-            Cancel
+            Close
           </button>
           <button
             onClick={handleSave}
-            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-md transition"
+            className="rounded-xl bg-[#10a37f] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#0e906f]"
           >
             Save changes
           </button>
@@ -341,3 +243,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 };
+
+interface TabButtonProps {
+  active: boolean;
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}
+
+const TabButton: React.FC<TabButtonProps> = ({ active, icon, label, onClick }) => (
+  <button
+    onClick={onClick}
+    className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
+      active ? 'bg-[#2f2f2f] text-white' : 'text-zinc-400 hover:bg-[#262626] hover:text-zinc-200'
+    }`}
+  >
+    {icon}
+    <span>{label}</span>
+  </button>
+);

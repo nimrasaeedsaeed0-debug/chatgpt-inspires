@@ -5,7 +5,6 @@ module.exports = {
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
-    './public/**/*.html',
   ],
   theme: {
     extend: {
@@ -25,16 +24,6 @@ module.exports = {
           accentHover: '#1a7f64',
           pill: '#2f2f2f',
           pillActive: '#424242',
-        },
-      },
-      animation: {
-        'pulse-subtle': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'sound-wave': 'soundWave 1.2s ease-in-out infinite alternate',
-      },
-      keyframes: {
-        soundWave: {
-          '0%': { height: '6px' },
-          '100%': { height: '24px' },
         },
       },
     },
