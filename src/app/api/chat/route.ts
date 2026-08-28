@@ -1,72 +1,283 @@
 import { NextRequest } from 'next/server';
+import { DEFAULT_MODEL_ID, FALLBACK_MODELS, detectFamily, humanizeModelId } from '../../../lib/model-registry';
+import { Attachment, Message, ModelInfo } from '../../../lib/types';
 
 export const runtime = 'nodejs';
 
-interface IncomingAttachment {
-  name?: string;
-  content?: string;
-}
-
-const MODEL_MAP: Record<string, string> = {
-  instant: process.env.OPENAI_MODEL_INSTANT || process.env.OPENAI_MODEL || 'gpt-4o-mini',
-  thinking: process.env.OPENAI_MODEL_THINKING || process.env.OPENAI_MODEL || 'gpt-4o',
-  'gpt-4o': process.env.OPENAI_MODEL_GPT4O || process.env.OPENAI_MODEL || 'gpt-4o',
-  'gpt-4o-mini': process.env.OPENAI_MODEL_GPT4O_MINI || process.env.OPENAI_MODEL || 'gpt-4o-mini',
-};
+const REQUEST_TIMEOUT_MS = 60000;
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.OPENAI_API_KEY;
-
-    if (!apiKey) {
-      return jsonError(
-        'OPENAI_API_KEY is not configured on the server. Add it in Vercel Project Settings > Environment Variables.',
-        503
-      );
-    }
-
     const { messages, model, settings } = await req.json();
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return jsonError('A non-empty messages array is required.', 400);
     }
 
-    const modelName = MODEL_MAP[model] || MODEL_MAP.instant;
-    const baseUrl = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-    const upstreamMessages = buildMessages(messages, settings);
+    const selectedModel = resolveSelectedModel(model || settings?.defaultModel || DEFAULT_MODEL_ID);
+    if (!selectedModel) return jsonError('No usable model is configured.', 400);
 
-    const upstream = await fetch(`${baseUrl}/chat/completions`, {
+    if (selectedModel.provider === 'gemini') {
+      return streamGemini(messages, selectedModel, settings);
+    }
+
+    return streamOpenRouter(messages, selectedModel, settings);
+  } catch {
+    return jsonError('Unable to process the chat request.', 500);
+  }
+}
+
+function resolveSelectedModel(modelId: string | undefined | null): ModelInfo | undefined {
+  const requestedId = modelId || DEFAULT_MODEL_ID;
+  const registered = FALLBACK_MODELS.find((model) => model.id === requestedId);
+  if (registered) return registered;
+
+  if (requestedId.startsWith('openrouter:')) {
+    const apiModelId = requestedId.replace(/^openrouter:/, '');
+    return {
+      id: requestedId,
+      apiModelId,
+      name: humanizeModelId(apiModelId),
+      provider: 'openrouter',
+      family: detectFamily(apiModelId),
+      capabilities: ['text'],
+    };
+  }
+
+  if (requestedId.startsWith('gemini:')) {
+    const apiModelId = requestedId.replace(/^gemini:/, '');
+    return {
+      id: requestedId,
+      apiModelId,
+      name: humanizeModelId(apiModelId),
+      provider: 'gemini',
+      family: 'Google',
+      capabilities: ['text', 'vision'],
+    };
+  }
+
+  return undefined;
+}
+
+async function streamOpenRouter(messages: Message[], selectedModel: ModelInfo, settings: any) {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return jsonError('OpenRouter is not configured on the server. Add OPENROUTER_API_KEY in Vercel.', 503);
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
+        'HTTP-Referer': process.env.APP_PUBLIC_URL || 'http://localhost:3000',
+        'X-Title': 'CoThink',
       },
       body: JSON.stringify({
-        model: modelName,
-        messages: upstreamMessages,
+        model: selectedModel.apiModelId,
+        messages: buildOpenRouterMessages(messages, selectedModel, settings),
         stream: true,
         temperature: 0.7,
       }),
     });
+
+    clearTimeout(timeout);
 
     if (!upstream.ok) {
       const details = await upstream.text().catch(() => '');
       return jsonError(readUpstreamError(details, upstream.statusText), upstream.status);
     }
 
-    if (!upstream.body) {
-      return jsonError('The OpenAI API did not return a stream.', 502);
-    }
+    if (!upstream.body) return jsonError('The selected provider did not return a stream.', 502);
 
-    return streamOpenAIResponse(upstream.body);
-  } catch {
-    return jsonError('Unable to process the chat request.', 500);
+    return streamSseText(upstream.body, (payload) => payload.choices?.[0]?.delta?.content || '');
+  } catch (error: any) {
+    clearTimeout(timeout);
+    if (error?.name === 'AbortError') return jsonError('The model request timed out. Try a faster model.', 504);
+    return jsonError('OpenRouter request failed. Check provider status and server configuration.', 502);
   }
 }
 
-function buildMessages(messages: any[], settings: any) {
-  const system = [
-    'You are ChatGPT, a helpful, careful, practical AI assistant.',
+async function streamGemini(messages: Message[], selectedModel: ModelInfo, settings: any) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return jsonError('Gemini is not configured on the server. Add GEMINI_API_KEY in Vercel.', 503);
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const upstream = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel.apiModelId}:streamGenerateContent?key=${apiKey}&alt=sse`,
+      {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: buildSystemPrompt(settings) }],
+          },
+          contents: buildGeminiMessages(messages, selectedModel),
+          generationConfig: {
+            temperature: 0.7,
+          },
+        }),
+      }
+    );
+
+    clearTimeout(timeout);
+
+    if (!upstream.ok) {
+      const details = await upstream.text().catch(() => '');
+      return jsonError(readUpstreamError(details, upstream.statusText), upstream.status);
+    }
+
+    if (!upstream.body) return jsonError('Gemini did not return a stream.', 502);
+
+    return streamSseText(
+      upstream.body,
+      (payload) =>
+        payload.candidates?.[0]?.content?.parts
+          ?.map((part: any) => part.text || '')
+          .join('') || ''
+    );
+  } catch (error: any) {
+    clearTimeout(timeout);
+    if (error?.name === 'AbortError') return jsonError('The Gemini request timed out. Try a faster model.', 504);
+    return jsonError('Gemini request failed. Check provider status and server configuration.', 502);
+  }
+}
+
+function buildOpenRouterMessages(messages: Message[], selectedModel: ModelInfo, settings: any) {
+  return [
+    { role: 'system', content: buildSystemPrompt(settings) },
+    ...messages
+      .filter((message) => message.role === 'user' || message.role === 'assistant')
+      .map((message, index) => ({
+        role: message.role,
+        content:
+          message.role === 'user'
+            ? buildOpenRouterUserContent(message, latestUserPrompt(messages, index), selectedModel)
+            : message.content,
+      })),
+  ];
+}
+
+function buildOpenRouterUserContent(message: Message, prompt: string, selectedModel: ModelInfo) {
+  const text = messageWithRelevantAttachments(message, prompt, selectedModel);
+  const imageAttachments = selectedModel.capabilities.includes('vision')
+    ? (message.attachments || []).filter((attachment) => attachment.imageDataUrl)
+    : [];
+
+  if (imageAttachments.length === 0) return text;
+
+  return [
+    { type: 'text', text },
+    ...imageAttachments.slice(0, 4).map((attachment) => ({
+      type: 'image_url',
+      image_url: { url: attachment.imageDataUrl },
+    })),
+  ];
+}
+
+function buildGeminiMessages(messages: Message[], selectedModel: ModelInfo) {
+  return messages
+    .filter((message) => message.role === 'user' || message.role === 'assistant')
+    .map((message, index) => {
+      const parts: any[] = [
+        {
+          text:
+            message.role === 'user'
+              ? messageWithRelevantAttachments(message, latestUserPrompt(messages, index), selectedModel)
+              : message.content,
+        },
+      ];
+
+      if (message.role === 'user' && selectedModel.capabilities.includes('vision')) {
+        for (const attachment of (message.attachments || []).filter((item) => item.imageDataUrl).slice(0, 4)) {
+          const [header, data] = String(attachment.imageDataUrl).split(',');
+          const mimeType = header.match(/data:(.*?);base64/)?.[1] || attachment.mimeType || attachment.type;
+          if (data) parts.push({ inlineData: { mimeType, data } });
+        }
+      }
+
+      return {
+        role: message.role === 'assistant' ? 'model' : 'user',
+        parts,
+      };
+    });
+}
+
+function messageWithRelevantAttachments(message: Message, prompt: string, selectedModel: ModelInfo) {
+  const baseText = message.content || 'Please analyze the attached file.';
+  const attachments = message.attachments || [];
+  if (attachments.length === 0) return baseText;
+
+  const sections = attachments.map((attachment) => attachmentToContext(attachment, prompt, selectedModel));
+  return [baseText, 'Uploaded file context:', ...sections].filter(Boolean).join('\n\n---\n\n');
+}
+
+function attachmentToContext(attachment: Attachment, prompt: string, selectedModel: ModelInfo) {
+  const header = `File: ${attachment.name}\nType: ${attachment.mimeType || attachment.type}\nSize: ${formatBytes(attachment.size)}`;
+
+  if (attachment.imageDataUrl) {
+    if (selectedModel.capabilities.includes('vision')) {
+      return `${header}\nThis image is attached as vision input.`;
+    }
+
+    return `${header}\nThis is an image. The selected model does not support vision, so choose a vision-capable model to analyze it directly.`;
+  }
+
+  const chunks = attachment.chunks && attachment.chunks.length > 0
+    ? selectRelevantChunks(attachment.chunks, prompt)
+    : attachment.extractedText
+      ? [attachment.extractedText.slice(0, 12000)]
+      : [];
+
+  if (chunks.length === 0) return `${header}\nNo readable text could be extracted.`;
+
+  return `${header}\nRelevant extracted content:\n${chunks.join('\n\n[Next relevant section]\n\n')}`;
+}
+
+function selectRelevantChunks(chunks: string[], prompt: string) {
+  const terms = new Set(
+    prompt
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((term) => term.length > 3)
+  );
+
+  const scored = chunks.map((chunk, index) => {
+    const text = chunk.toLowerCase();
+    let score = 0;
+    terms.forEach((term) => {
+      if (text.includes(term)) score += 1;
+    });
+    return { chunk, score, index };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  const selected = scored.slice(0, 6).sort((a, b) => a.index - b.index).map((item) => item.chunk);
+  return selected.length > 0 ? selected : chunks.slice(0, 4);
+}
+
+function latestUserPrompt(messages: Message[], currentIndex: number) {
+  for (let index = currentIndex; index >= 0; index -= 1) {
+    if (messages[index]?.role === 'user') return messages[index].content || '';
+  }
+  return '';
+}
+
+function buildSystemPrompt(settings: any) {
+  return [
+    'You are CoThink, a helpful, careful, practical multi-model AI assistant.',
     settings?.userName ? `The user's display name is ${settings.userName}.` : '',
     settings?.customInstructions?.aboutUser
       ? `What the user wants you to know: ${settings.customInstructions.aboutUser}`
@@ -77,37 +288,9 @@ function buildMessages(messages: any[], settings: any) {
   ]
     .filter(Boolean)
     .join('\n');
-
-  return [
-    { role: 'system', content: system },
-    ...messages
-      .filter((message) => message?.role === 'user' || message?.role === 'assistant')
-      .map((message) => ({
-        role: message.role,
-        content: messageContentWithAttachments(message),
-      })),
-  ];
 }
 
-function messageContentWithAttachments(message: any) {
-  const content = typeof message.content === 'string' ? message.content : '';
-  const attachments = Array.isArray(message.attachments) ? message.attachments : [];
-  const readableAttachments = attachments
-    .filter(
-      (attachment: IncomingAttachment) =>
-        typeof attachment.content === 'string' && attachment.content.trim()
-    )
-    .map(
-      (attachment: IncomingAttachment) =>
-        `File: ${attachment.name || 'attachment'}\n${String(attachment.content).slice(0, 12000)}`
-    );
-
-  if (readableAttachments.length === 0) return content || 'Please review the attached file.';
-
-  return [content, 'Attached text files:', ...readableAttachments].filter(Boolean).join('\n\n---\n\n');
-}
-
-function streamOpenAIResponse(body: ReadableStream<Uint8Array>) {
+function streamSseText(body: ReadableStream<Uint8Array>, pickText: (payload: any) => string) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -131,11 +314,8 @@ function streamOpenAIResponse(body: ReadableStream<Uint8Array>) {
             if (trimmed === 'data: [DONE]') continue;
 
             const payload = JSON.parse(trimmed.slice(6));
-            const delta = payload.choices?.[0]?.delta?.content || '';
-
-            if (delta) {
-              controller.enqueue(encoder.encode(delta));
-            }
+            const text = pickText(payload);
+            if (text) controller.enqueue(encoder.encode(text));
           }
         }
       } catch (err) {
@@ -160,8 +340,15 @@ function readUpstreamError(raw: string, fallback: string) {
     const parsed = JSON.parse(raw);
     return parsed?.error?.message || parsed?.message || fallback;
   } catch {
-    return raw || fallback || 'OpenAI API request failed.';
+    return raw || fallback || 'Provider request failed.';
   }
+}
+
+function formatBytes(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 }
 
 function jsonError(error: string, status: number) {

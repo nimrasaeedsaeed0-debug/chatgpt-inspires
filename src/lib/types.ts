@@ -1,13 +1,38 @@
 export type Role = 'user' | 'assistant' | 'system';
 
-export type ModelType = 'instant' | 'thinking' | 'gpt-4o' | 'gpt-4o-mini';
+export type ModelProvider = 'openrouter' | 'gemini';
+export type ModelCapability = 'text' | 'vision' | 'image';
+export type ModelType = string;
+
+export interface ModelInfo {
+  id: ModelType;
+  apiModelId: string;
+  name: string;
+  provider: ModelProvider;
+  family: string;
+  description?: string;
+  capabilities: ModelCapability[];
+  contextLength?: number;
+}
+
+export type AttachmentStatus = 'uploading' | 'processing' | 'ready' | 'error';
 
 export interface Attachment {
   id: string;
   name: string;
   size: number;
   type: string;
-  content?: string;
+  status?: AttachmentStatus;
+  progress?: number;
+  error?: string;
+  extractedText?: string;
+  chunks?: string[];
+  previewUrl?: string;
+  storagePath?: string;
+  mimeType?: string;
+  pageCount?: number;
+  sheetNames?: string[];
+  imageDataUrl?: string;
 }
 
 export interface Message {
@@ -18,6 +43,7 @@ export interface Message {
   model?: ModelType;
   isStreaming?: boolean;
   attachments?: Attachment[];
+  imageUrl?: string;
 }
 
 export interface Conversation {

@@ -1,7 +1,8 @@
 import { Conversation, UserSettings } from './types';
+import { DEFAULT_MODEL_ID } from './model-registry';
 
 export const DEFAULT_SETTINGS: UserSettings = {
-  defaultModel: 'instant',
+  defaultModel: 'openrouter:openai/gpt-4o-mini',
   userName: 'Ahmad raza',
   customInstructions: {
     aboutUser: '',
@@ -17,6 +18,7 @@ const STORAGE_KEYS = {
 
 const normalizeConversation = (conversation: Conversation): Conversation => ({
   ...conversation,
+  model: normalizeModelId(conversation.model),
   pinned: Boolean(conversation.pinned),
   messages: Array.isArray(conversation.messages) ? conversation.messages : [],
 });
@@ -59,6 +61,7 @@ export const getSavedSettings = (): UserSettings => {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      defaultModel: normalizeModelId(parsed.defaultModel),
       customInstructions: {
         ...DEFAULT_SETTINGS.customInstructions,
         ...(parsed.customInstructions || {}),
@@ -68,6 +71,13 @@ export const getSavedSettings = (): UserSettings => {
     return DEFAULT_SETTINGS;
   }
 };
+
+function normalizeModelId(modelId: string | undefined | null) {
+  if (!modelId) return DEFAULT_MODEL_ID;
+  if (modelId === 'instant' || modelId === 'gpt-4o-mini') return 'openrouter:openai/gpt-4o-mini';
+  if (modelId === 'thinking' || modelId === 'gpt-4o') return 'openrouter:openai/gpt-4o';
+  return modelId;
+}
 
 export const saveSettings = (settings: UserSettings): void => {
   if (typeof window === 'undefined') return;

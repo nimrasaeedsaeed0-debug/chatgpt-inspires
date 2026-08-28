@@ -6,6 +6,12 @@ export interface StreamCallbacks {
   onError: (error: Error) => void;
 }
 
+export interface ImageResult {
+  imageUrl: string;
+  text?: string;
+  model?: string;
+}
+
 export async function streamAIChat(
   messages: Message[],
   model: ModelType,
@@ -58,6 +64,28 @@ export async function streamAIChat(
 
     callbacks.onError(err instanceof Error ? err : new Error('Unable to generate a response.'));
   }
+}
+
+export async function generateImage(
+  prompt: string,
+  model: ModelType,
+  signal?: AbortSignal
+): Promise<ImageResult> {
+  const response = await fetch('/api/images', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, model }),
+    signal,
+  });
+
+  if (!response.ok) {
+    const message = await readErrorMessage(response);
+    throw new Error(message || `Image generation failed with status ${response.status}.`);
+  }
+
+  const json = await response.json();
+  if (!json.imageUrl) throw new Error('The image provider returned an empty image response.');
+  return json;
 }
 
 async function readErrorMessage(response: Response) {

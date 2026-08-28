@@ -59,29 +59,29 @@ select {
   background-clip: padding-box;
 }
 
-.prose-chatgpt {
+.prose-cothink {
   color: var(--text-main);
   overflow-wrap: anywhere;
 }
 
-.prose-chatgpt p:first-child,
-.prose-chatgpt h1:first-child,
-.prose-chatgpt h2:first-child,
-.prose-chatgpt h3:first-child {
+.prose-cothink p:first-child,
+.prose-cothink h1:first-child,
+.prose-cothink h2:first-child,
+.prose-cothink h3:first-child {
   margin-top: 0;
 }
 
-.prose-chatgpt p:last-child {
+.prose-cothink p:last-child {
   margin-bottom: 0;
 }
 
-.prose-chatgpt a {
+.prose-cothink a {
   color: #7dd3fc;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.prose-chatgpt table {
+.prose-cothink table {
   display: block;
   width: 100%;
   overflow-x: auto;
@@ -89,15 +89,56 @@ select {
   font-size: 0.875rem;
 }
 
-.prose-chatgpt th,
-.prose-chatgpt td {
+.prose-cothink th,
+.prose-cothink td {
   border: 1px solid #444444;
   padding: 0.5rem 0.75rem;
   text-align: left;
 }
 
-.prose-chatgpt th {
+.prose-cothink th {
   background: #2a2a2a;
   color: #ffffff;
   font-weight: 600;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-pop {
+  animation: pop 140ms ease-out;
+}
+
+.animate-rise {
+  animation: rise 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

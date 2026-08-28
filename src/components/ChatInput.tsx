@@ -2,9 +2,11 @@
 
 import React, { useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowUp,
-  Check,
-  ChevronDown,
+  FileText,
+  ImageIcon,
+  Loader2,
   Mic,
   MicOff,
   Paperclip,
@@ -12,38 +14,58 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { Attachment, ModelType } from '../lib/types';
+import { ModelSelector } from './ModelSelector';
+import { Attachment, ModelInfo, ModelType } from '../lib/types';
 
 interface ChatInputProps {
-  onSendMessage: (content: string, model: ModelType, attachments?: Attachment[]) => void;
+  onSendMessage: (
+    content: string,
+    model: ModelType,
+    attachments?: Attachment[],
+    mode?: 'chat' | 'image'
+  ) => void;
   isStreaming: boolean;
   onStopStreaming: () => void;
   currentModel: ModelType;
   onModelChange: (model: ModelType) => void;
+  models: ModelInfo[];
+  modelsLoading: boolean;
+  modelsError?: string;
 }
 
-const modelLabels: Record<ModelType, { label: string; desc: string }> = {
-  instant: { label: 'Instant', desc: 'Fast everyday responses' },
-  thinking: { label: 'Thinking', desc: 'More careful, detailed responses' },
-  'gpt-4o': { label: 'GPT-4o', desc: 'Higher quality general model' },
-  'gpt-4o-mini': { label: 'GPT-4o mini', desc: 'Fast and cost efficient' },
-};
-
-const textFileExtensions = [
+const accept = [
+  '.pdf',
   '.txt',
   '.md',
+  '.markdown',
+  '.docx',
+  '.csv',
+  '.xlsx',
+  '.xls',
   '.json',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
   '.js',
   '.jsx',
   '.ts',
   '.tsx',
   '.css',
   '.html',
-  '.csv',
   '.xml',
   '.yaml',
   '.yml',
-];
+  '.py',
+  '.php',
+  '.rb',
+  '.go',
+  '.rs',
+  '.java',
+  '.c',
+  '.cpp',
+  '.sql',
+].join(',');
 
 export const ChatInput: React.FC<ChatInputProps> = ({
   onSendMessage,
@@ -51,17 +73,27 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   onStopStreaming,
   currentModel,
   onModelChange,
+  models,
+  modelsLoading,
+  modelsError,
 }) => {
   const [input, setInput] = useState('');
   const [showAttachMenu, setShowAttachMenu] = useState(false);
-  const [showModelMenu, setShowModelMenu] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploadError, setUploadError] = useState('');
+  const [dragActive, setDragActive] = useState(false);
+  const [mode, setMode] = useState<'chat' | 'image'>('chat');
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+
+  const hasPendingFiles = attachments.some((attachment) =>
+    ['uploading', 'processing'].includes(attachment.status || '')
+  );
+  const hasFailedOnly =
+    attachments.length > 0 && attachments.every((attachment) => attachment.status === 'error');
 
   const adjustHeight = () => {
     const element = textareaRef.current;
@@ -77,9 +109,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       return;
     }
 
+    if (hasPendingFiles || hasFailedOnly) return;
     if (!input.trim() && attachments.length === 0) return;
 
-    onSendMessage(input.trim(), currentModel, attachments);
+    const readyAttachments = attachments.filter((attachment) => attachment.status !== 'error');
+    onSendMessage(input.trim(), currentModel, readyAttachments, mode);
     setInput('');
     setAttachments([]);
     setUploadError('');
@@ -94,45 +128,90 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }
   };
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files || []);
+  const uploadFiles = (files: File[]) => {
     if (files.length === 0) return;
 
     setUploadError('');
+    const temporaryAttachments = files.map((file) => ({
+      id: crypto.randomUUID(),
+      name: file.name,
+      size: file.size,
+      type: file.type || 'application/octet-stream',
+      mimeType: file.type || 'application/octet-stream',
+      status: 'uploading' as const,
+      progress: 0,
+    }));
 
-    files.forEach((file) => {
-      if (!isSupportedTextFile(file)) {
-        setUploadError('Only text, code, markdown, JSON, CSV, and HTML files are supported.');
-        return;
+    setAttachments((previous) => [...previous, ...temporaryAttachments]);
+
+    const formData = new FormData();
+    files.forEach((file) => formData.append('files', file));
+
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/files');
+
+    request.upload.onprogress = (event) => {
+      if (!event.lengthComputable) return;
+      const progress = Math.round((event.loaded / event.total) * 100);
+      setAttachments((previous) =>
+        previous.map((attachment) =>
+          temporaryAttachments.some((item) => item.id === attachment.id)
+            ? { ...attachment, progress, status: progress >= 100 ? 'processing' : 'uploading' }
+            : attachment
+        )
+      );
+    };
+
+    request.onload = () => {
+      try {
+        const json = JSON.parse(request.responseText || '{}');
+        if (request.status < 200 || request.status >= 300) {
+          throw new Error(json.error || 'Upload failed.');
+        }
+
+        const processed = Array.isArray(json.attachments) ? json.attachments : [];
+        setAttachments((previous) => {
+          const remaining = previous.filter(
+            (attachment) => !temporaryAttachments.some((item) => item.id === attachment.id)
+          );
+          return [...remaining, ...processed];
+        });
+      } catch (error: any) {
+        setUploadError(error?.message || 'Upload failed.');
+        setAttachments((previous) =>
+          previous.map((attachment) =>
+            temporaryAttachments.some((item) => item.id === attachment.id)
+              ? { ...attachment, status: 'error', error: error?.message || 'Upload failed.' }
+              : attachment
+          )
+        );
       }
+    };
 
-      const reader = new FileReader();
+    request.onerror = () => {
+      setUploadError('Network error while uploading files.');
+      setAttachments((previous) =>
+        previous.map((attachment) =>
+          temporaryAttachments.some((item) => item.id === attachment.id)
+            ? { ...attachment, status: 'error', error: 'Network upload error.' }
+            : attachment
+        )
+      );
+    };
 
-      reader.onload = (readerEvent) => {
-        const rawContent = String(readerEvent.target?.result || '');
-        const content =
-          rawContent.length > 12000
-            ? `${rawContent.slice(0, 12000)}\n\n[File truncated to the first 12,000 characters.]`
-            : rawContent;
-
-        setAttachments((previous) => [
-          ...previous,
-          {
-            id: Math.random().toString(36).slice(2, 10),
-            name: file.name,
-            size: file.size,
-            type: file.type || 'text/plain',
-            content,
-          },
-        ]);
-      };
-
-      reader.onerror = () => setUploadError(`Could not read ${file.name}.`);
-      reader.readAsText(file);
-    });
-
-    event.target.value = '';
+    request.send(formData);
     setShowAttachMenu(false);
+  };
+
+  const handleFileInput = (event: React.ChangeEvent<HTMLInputElement>) => {
+    uploadFiles(Array.from(event.target.files || []));
+    event.target.value = '';
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragActive(false);
+    uploadFiles(Array.from(event.dataTransfer.files || []));
   };
 
   const toggleVoiceDictation = () => {
@@ -176,69 +255,101 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
 
   return (
-    <div className="w-full px-3 pb-3 sm:px-4 sm:pb-4">
+    <div
+      className="w-full px-3 pb-3 sm:px-4 sm:pb-4"
+      onDragEnter={(event) => {
+        event.preventDefault();
+        setDragActive(true);
+      }}
+      onDragOver={(event) => event.preventDefault()}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+        setDragActive(false);
+      }}
+      onDrop={handleDrop}
+    >
       <div className="mx-auto w-full max-w-3xl">
         {attachments.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-2 px-1">
+          <div className="mb-2 grid gap-2 px-1 sm:grid-cols-2">
             {attachments.map((attachment) => (
-              <div
+              <AttachmentCard
                 key={attachment.id}
-                className="flex max-w-full items-center gap-2 rounded-xl border border-[#454545] bg-[#2a2a2a] px-3 py-1.5 text-xs text-zinc-200"
-              >
-                <Paperclip className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                <span className="truncate">{attachment.name}</span>
-                <button
-                  onClick={() =>
-                    setAttachments((previous) =>
-                      previous.filter((item) => item.id !== attachment.id)
-                    )
-                  }
-                  className="rounded p-0.5 text-zinc-500 hover:bg-[#3a3a3a] hover:text-zinc-100"
-                  title="Remove attachment"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                attachment={attachment}
+                onRemove={() =>
+                  setAttachments((previous) =>
+                    previous.filter((item) => item.id !== attachment.id)
+                  )
+                }
+              />
             ))}
           </div>
         )}
 
         {uploadError && <div className="mb-2 px-1 text-xs text-red-300">{uploadError}</div>}
 
-        <div className="relative rounded-[26px] border border-[#444444] bg-[#2f2f2f] p-2 shadow-[0_2px_16px_rgba(0,0,0,0.2)] transition focus-within:border-[#666666]">
+        <div
+          className={`relative rounded-[26px] border bg-[#2f2f2f] p-2 shadow-[0_2px_16px_rgba(0,0,0,0.2)] transition focus-within:border-[#666666] ${
+            dragActive ? 'border-[#10a37f] ring-2 ring-[#10a37f]/20' : 'border-[#444444]'
+          }`}
+        >
+          {dragActive && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[26px] bg-[#212121]/90 text-sm font-medium text-[#88e0c5]">
+              Drop files to upload
+            </div>
+          )}
+
           <input
             ref={fileInputRef}
             type="file"
             multiple
-            accept={textFileExtensions.join(',')}
-            onChange={handleFileUpload}
+            accept={accept}
+            onChange={handleFileInput}
             className="hidden"
           />
+
+          <div className="mb-2 flex items-center gap-2 px-1">
+            <button
+              type="button"
+              onClick={() => setMode('chat')}
+              className={`rounded-full px-3 py-1 text-xs transition ${
+                mode === 'chat' ? 'bg-[#454545] text-white' : 'text-zinc-400 hover:bg-[#3a3a3a] hover:text-zinc-200'
+              }`}
+            >
+              Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('image')}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition ${
+                mode === 'image' ? 'bg-[#10a37f] text-white' : 'text-zinc-400 hover:bg-[#3a3a3a] hover:text-zinc-200'
+              }`}
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+              Image
+            </button>
+          </div>
 
           <div className="flex items-end gap-2">
             <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setShowAttachMenu((value) => !value);
-                  setShowModelMenu(false);
-                }}
+                onClick={() => setShowAttachMenu((value) => !value)}
                 className="mb-0.5 rounded-full p-2 text-zinc-300 transition hover:bg-[#424242] hover:text-white"
-                title="Attach text file"
+                title="Attach files"
               >
                 <Plus className="h-5 w-5" />
               </button>
 
               {showAttachMenu && (
-                <div className="absolute bottom-12 left-0 z-50 w-60 rounded-2xl border border-[#454545] bg-[#2a2a2a] p-2 shadow-2xl">
+                <div className="animate-pop absolute bottom-12 left-0 z-50 w-64 rounded-2xl border border-[#454545] bg-[#202020] p-2 shadow-2xl">
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-zinc-100 transition hover:bg-[#383838]"
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-zinc-100 transition hover:bg-[#303030]"
                   >
                     <Paperclip className="h-4 w-4 text-zinc-300" />
                     <span>
-                      <span className="block font-medium">Attach text file</span>
-                      <span className="block text-xs text-zinc-400">Code, markdown, JSON, CSV</span>
+                      <span className="block font-medium">Attach files</span>
+                      <span className="block text-xs text-zinc-400">PDF, DOCX, sheets, images, code</span>
                     </span>
                   </button>
                 </div>
@@ -253,58 +364,25 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 adjustHeight();
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Message ChatGPT"
+              placeholder={mode === 'image' ? 'Describe the image you want CoThink to create' : 'Message CoThink'}
               rows={1}
               className="min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
             />
 
             <div className="mb-0.5 flex shrink-0 items-center gap-1.5">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowModelMenu((value) => !value);
-                    setShowAttachMenu(false);
-                  }}
-                  className="hidden items-center gap-1 rounded-full border border-[#484848] bg-[#383838] px-2.5 py-1.5 text-xs text-zinc-200 transition hover:bg-[#424242] sm:flex"
-                >
-                  <span>{modelLabels[currentModel].label}</span>
-                  <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
-                </button>
-
-                {showModelMenu && (
-                  <div className="absolute bottom-11 right-0 z-50 w-64 rounded-2xl border border-[#454545] bg-[#2a2a2a] p-1.5 shadow-2xl">
-                    {(Object.keys(modelLabels) as ModelType[]).map((key) => {
-                      const item = modelLabels[key];
-                      const selected = currentModel === key;
-
-                      return (
-                        <button
-                          key={key}
-                          onClick={() => {
-                            onModelChange(key);
-                            setShowModelMenu(false);
-                          }}
-                          className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left text-xs transition ${
-                            selected ? 'bg-[#383838] text-white' : 'text-zinc-300 hover:bg-[#333333]'
-                          }`}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-semibold">{item.label}</span>
-                            <span className="mt-0.5 block text-zinc-400">{item.desc}</span>
-                          </span>
-                          {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#10a37f]" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <ModelSelector
+                models={models}
+                selectedModel={currentModel}
+                onSelectModel={onModelChange}
+                loading={modelsLoading}
+                error={modelsError}
+                imageMode={mode === 'image'}
+              />
 
               <button
                 type="button"
                 onClick={toggleVoiceDictation}
-                className={`rounded-full p-2 transition ${
+                className={`hidden rounded-full p-2 transition sm:block ${
                   isRecording
                     ? 'bg-red-500/15 text-red-300'
                     : 'text-zinc-300 hover:bg-[#424242] hover:text-white'
@@ -327,15 +405,17 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 <button
                   type="button"
                   onClick={handleSubmit}
-                  disabled={!input.trim() && attachments.length === 0}
+                  disabled={
+                    hasPendingFiles || hasFailedOnly || (!input.trim() && attachments.length === 0)
+                  }
                   className={`rounded-full p-2 transition ${
-                    input.trim() || attachments.length > 0
+                    !hasPendingFiles && !hasFailedOnly && (input.trim() || attachments.length > 0)
                       ? 'bg-white text-black hover:bg-zinc-200'
                       : 'bg-[#4a4a4a] text-zinc-500'
                   }`}
                   title="Send message"
                 >
-                  <ArrowUp className="h-4 w-4 stroke-[2.5]" />
+                  {hasPendingFiles ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4 stroke-[2.5]" />}
                 </button>
               )}
             </div>
@@ -343,17 +423,65 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         </div>
 
         <p className="mt-2 text-center text-[11px] text-zinc-500">
-          ChatGPT can make mistakes. Check important info.
+          CoThink can make mistakes. Check important info.
         </p>
       </div>
     </div>
   );
 };
 
-function isSupportedTextFile(file: File) {
-  const name = file.name.toLowerCase();
+function AttachmentCard({ attachment, onRemove }: { attachment: Attachment; onRemove: () => void }) {
+  const status = attachment.status || 'ready';
+  const failed = status === 'error';
+  const processing = status === 'uploading' || status === 'processing';
+
   return (
-    file.type.startsWith('text/') ||
-    textFileExtensions.some((extension) => name.endsWith(extension))
+    <div
+      className={`animate-rise flex min-w-0 items-center gap-3 rounded-xl border bg-[#262626] px-3 py-2 text-xs ${
+        failed ? 'border-red-900/50 text-red-200' : 'border-[#444444] text-zinc-200'
+      }`}
+    >
+      {attachment.previewUrl ? (
+        <img
+          src={attachment.previewUrl}
+          alt=""
+          className="h-10 w-10 shrink-0 rounded-lg object-cover"
+        />
+      ) : (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#303030] text-zinc-400">
+          {failed ? <AlertCircle className="h-4 w-4 text-red-300" /> : <FileText className="h-4 w-4" />}
+        </span>
+      )}
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{attachment.name}</span>
+        <span className="block truncate text-zinc-500">
+          {failed ? attachment.error : `${formatBytes(attachment.size)} · ${status}`}
+        </span>
+        {processing && (
+          <span className="mt-1 block h-1 overflow-hidden rounded-full bg-[#3a3a3a]">
+            <span
+              className="block h-full rounded-full bg-[#10a37f] transition-all"
+              style={{ width: `${attachment.progress || (status === 'processing' ? 100 : 12)}%` }}
+            />
+          </span>
+        )}
+      </span>
+
+      <button
+        onClick={onRemove}
+        className="rounded-md p-1 text-zinc-500 transition hover:bg-[#333333] hover:text-white"
+        title="Remove file"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
   );
+}
+
+function formatBytes(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB'];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 }

@@ -26,7 +26,15 @@ yarn-error.log*
 # local env files
 .env*.local
 .env
+.env.production
+.env.development
+.vercel
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# temporary uploads
+/tmp
+/uploads
+/tmp-route-tests

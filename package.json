@@ -1,8 +1,8 @@
 {
-  "name": "chatgpt-inspires",
+  "name": "cothink",
   "version": "1.0.0",
   "private": true,
-  "description": "Clean ChatGPT-style web app with server-side OpenAI streaming, local chat history, and a polished dark UI.",
+  "description": "CoThink multi-model AI app with server-side provider routing, uploads, image generation, and a polished dark UI.",
   "engines": {
     "node": ">=20.9.0"
   },
@@ -13,12 +13,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.112.4",
     "clsx": "^2.1.1",
     "lucide-react": "1.35.0",
+    "mammoth": "^1.12.1",
     "next": "16.3.3",
+    "pdfjs-dist": "^5.6.205",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "tailwind-merge": "^2.3.0"
+    "tailwind-merge": "^2.3.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^20.14.9",

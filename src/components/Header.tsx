@@ -37,7 +37,7 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#10a37f]">
             <Sparkles className="h-4 w-4 text-white" />
           </span>
-          <span className="truncate text-lg font-semibold tracking-tight">ChatGPT</span>
+          <span className="truncate text-lg font-semibold tracking-tight">CoThink</span>
         </button>
       </div>
 

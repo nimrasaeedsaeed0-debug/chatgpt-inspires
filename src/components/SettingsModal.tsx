@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { Check, Database, Download, Sliders, Trash2, User, X } from 'lucide-react';
-import { Conversation, ModelType, UserSettings } from '../lib/types';
+import { ModelSelector } from './ModelSelector';
+import { Conversation, ModelInfo, UserSettings } from '../lib/types';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -11,6 +12,9 @@ interface SettingsModalProps {
   onSaveSettings: (newSettings: UserSettings) => void;
   conversations: Conversation[];
   onClearAllConversations: () => void;
+  models: ModelInfo[];
+  modelsLoading: boolean;
+  modelsError?: string;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -20,6 +24,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveSettings,
   conversations,
   onClearAllConversations,
+  models,
+  modelsLoading,
+  modelsError,
 }) => {
   const [activeTab, setActiveTab] = useState<'general' | 'instructions' | 'data'>('general');
   const [formData, setFormData] = useState<UserSettings>(settings);
@@ -44,7 +51,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     downloadAnchor.setAttribute('href', dataStr);
     downloadAnchor.setAttribute(
       'download',
-      `chatgpt_export_${new Date().toISOString().slice(0, 10)}.json`
+      `cothink_export_${new Date().toISOString().slice(0, 10)}.json`
     );
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
@@ -101,22 +108,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </div>
 
-                <div>
+                <div className="relative">
                   <label className="mb-1.5 block text-xs font-medium text-zinc-400">
                     Default model
                   </label>
-                  <select
-                    value={formData.defaultModel}
-                    onChange={(event) =>
-                      setFormData({ ...formData, defaultModel: event.target.value as ModelType })
-                    }
-                    className="w-full rounded-xl border border-[#444444] bg-[#2f2f2f] px-3 py-2 text-sm text-white outline-none transition focus:border-[#666666]"
-                  >
-                    <option value="instant">Instant</option>
-                    <option value="thinking">Thinking</option>
-                    <option value="gpt-4o">GPT-4o</option>
-                    <option value="gpt-4o-mini">GPT-4o mini</option>
-                  </select>
+                  <div className="flex rounded-xl border border-[#444444] bg-[#2f2f2f] p-2">
+                    <ModelSelector
+                      models={models}
+                      selectedModel={formData.defaultModel}
+                      onSelectModel={(model) => setFormData({ ...formData, defaultModel: model })}
+                      loading={modelsLoading}
+                      error={modelsError}
+                    />
+                  </div>
                 </div>
 
                 <label className="flex items-center justify-between rounded-xl border border-[#3a3a3a] bg-[#262626] p-3">
@@ -140,7 +144,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="space-y-5">
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                    What should ChatGPT know about you?
+                    What should CoThink know about you?
                   </label>
                   <textarea
                     rows={5}
@@ -160,7 +164,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                    How should ChatGPT respond?
+                    How should CoThink respond?
                   </label>
                   <textarea
                     rows={5}

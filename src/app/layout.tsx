@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'ChatGPT',
-  description: 'A clean ChatGPT-style web app with server-side OpenAI streaming and local chat history.',
+  title: 'CoThink',
+  description: 'A polished multi-model AI workspace with server-side model routing, uploads, and image generation.',
 };
 
 export default function RootLayout({

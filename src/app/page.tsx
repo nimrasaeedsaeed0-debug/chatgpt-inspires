@@ -8,14 +8,15 @@ import { ChatInput } from '../components/ChatInput';
 import { MessageList } from '../components/MessageList';
 import { SearchModal } from '../components/SearchModal';
 import { SettingsModal } from '../components/SettingsModal';
-import { Attachment, Conversation, Message, ModelType, UserSettings } from '../lib/types';
+import { Attachment, Conversation, Message, ModelInfo, ModelType, UserSettings } from '../lib/types';
 import {
   getSavedConversations,
   getSavedSettings,
   saveConversations,
   saveSettings,
 } from '../lib/storage';
-import { streamAIChat } from '../lib/ai-engine';
+import { generateImage, streamAIChat } from '../lib/ai-engine';
+import { DEFAULT_IMAGE_MODEL_ID, DEFAULT_MODEL_ID } from '../lib/model-registry';
 
 const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -23,9 +24,12 @@ export default function Home() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [currentModel, setCurrentModel] = useState<ModelType>('instant');
+  const [currentModel, setCurrentModel] = useState<ModelType>(DEFAULT_MODEL_ID);
   const [isStreaming, setIsStreaming] = useState(false);
   const [settings, setSettings] = useState<UserSettings>(getSavedSettings());
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(true);
+  const [modelsError, setModelsError] = useState('');
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -41,6 +45,40 @@ export default function Home() {
     setCurrentModel(loadedSettings.defaultModel || 'instant');
     setActiveConvId(loadedConversations[0]?.id || null);
     setSidebarOpen(window.matchMedia('(min-width: 768px)').matches);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadModels = async () => {
+      setModelsLoading(true);
+      setModelsError('');
+
+      try {
+        const response = await fetch('/api/models');
+        if (!response.ok) throw new Error('Could not load model list.');
+
+        const json = await response.json();
+        const loadedModels = Array.isArray(json.models) ? json.models : [];
+
+        if (!cancelled) {
+          setModels(loadedModels);
+          setModelsError(Array.isArray(json.errors) ? json.errors[0] || '' : '');
+        }
+      } catch {
+        if (!cancelled) {
+          setModels([]);
+          setModelsError('Model loading failed. Check server configuration and try refreshing.');
+        }
+      } finally {
+        if (!cancelled) setModelsLoading(false);
+      }
+    };
+
+    void loadModels();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -118,6 +156,7 @@ export default function Home() {
     content: string,
     model: ModelType,
     attachments?: Attachment[],
+    mode: 'chat' | 'image' = 'chat',
     baseConversations = conversations
   ) => {
     if (!content.trim() && (!attachments || attachments.length === 0)) return;
@@ -183,6 +222,68 @@ export default function Home() {
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+
+    if (mode === 'image') {
+      try {
+        const imageModel = models.find((item) => item.id === model && item.capabilities.includes('image'))
+          ? model
+          : models.find((item) => item.capabilities.includes('image'))?.id || DEFAULT_IMAGE_MODEL_ID;
+        const result = await generateImage(content.trim(), imageModel, controller.signal);
+
+        setIsStreaming(false);
+        abortControllerRef.current = null;
+        setConversations((previous) => {
+          const updated = previous.map((conversation) =>
+            conversation.id === targetConvId
+              ? {
+                  ...conversation,
+                  updatedAt: Date.now(),
+                  messages: conversation.messages.map((message) =>
+                    message.id === assistantPlaceholderId
+                      ? {
+                          ...message,
+                          content: result.text || `Generated image with ${result.model || 'the selected image model'}.`,
+                          imageUrl: result.imageUrl,
+                          model: imageModel,
+                          isStreaming: false,
+                        }
+                      : message
+                  ),
+                }
+              : conversation
+          );
+
+          saveConversations(updated);
+          return updated;
+        });
+      } catch (error: any) {
+        setIsStreaming(false);
+        abortControllerRef.current = null;
+        setConversations((previous) => {
+          const updated = previous.map((conversation) =>
+            conversation.id === targetConvId
+              ? {
+                  ...conversation,
+                  messages: conversation.messages.map((message) =>
+                    message.id === assistantPlaceholderId
+                      ? {
+                          ...message,
+                          content: error?.message || 'Image generation failed.',
+                          isStreaming: false,
+                        }
+                      : message
+                  ),
+                }
+              : conversation
+          );
+
+          saveConversations(updated);
+          return updated;
+        });
+      }
+
+      return;
+    }
 
     await streamAIChat(
       [...targetConversation.messages, userMessage],
@@ -284,6 +385,7 @@ export default function Home() {
       lastUserMessage.content,
       currentModel,
       lastUserMessage.attachments,
+      'chat',
       updatedConversations
     );
   };
@@ -349,6 +451,9 @@ export default function Home() {
           onStopStreaming={handleStopStreaming}
           currentModel={currentModel}
           onModelChange={setCurrentModel}
+          models={models}
+          modelsLoading={modelsLoading}
+          modelsError={modelsError}
         />
       </main>
 
@@ -366,6 +471,9 @@ export default function Home() {
         onSaveSettings={handleSaveSettings}
         conversations={conversations}
         onClearAllConversations={handleClearAllConversations}
+        models={models}
+        modelsLoading={modelsLoading}
+        modelsError={modelsError}
       />
     </div>
   );

@@ -45,8 +45,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
 
-  if (!isOpen) return null;
-
   const pinnedConversations = conversations.filter((conversation) => conversation.pinned);
   const recentConversations = conversations.filter((conversation) => !conversation.pinned);
 
@@ -62,7 +60,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[280px] flex-col border-r border-[#2f2f2f] bg-[#171717] md:relative md:z-auto">
+    <aside
+      className={`fixed inset-y-0 left-0 z-30 overflow-hidden border-r bg-[#171717] transition-[width,transform,border-color] duration-200 ease-out md:relative md:z-auto ${
+        isOpen
+          ? 'w-[280px] translate-x-0 border-[#2f2f2f]'
+          : 'w-[280px] -translate-x-full border-transparent md:w-0 md:translate-x-0'
+      }`}
+      aria-hidden={!isOpen}
+    >
+      <div className="flex h-full w-[280px] flex-col">
       <div className="flex items-center justify-between px-3 py-3">
         <button
           onClick={onToggle}
@@ -149,6 +155,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
           <Settings className="h-4 w-4 shrink-0 text-zinc-500" />
         </button>
+      </div>
       </div>
     </aside>
   );
