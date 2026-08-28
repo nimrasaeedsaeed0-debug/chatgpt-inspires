@@ -101,6 +101,7 @@ export default function Home() {
 
   const activeConversation = conversations.find((conversation) => conversation.id === activeConvId);
   const currentMessages = activeConversation?.messages || [];
+  const visibleConversations = conversations.filter((conversation) => !conversation.archived);
 
   const handleNewChat = () => {
     if (isStreaming) handleStopStreaming();
@@ -126,6 +127,19 @@ export default function Home() {
 
     if (activeConvId === id) {
       setActiveConvId(updated[0]?.id || null);
+    }
+  };
+
+  const handleToggleArchive = (id: string) => {
+    const updated = conversations.map((conversation) =>
+      conversation.id === id ? { ...conversation, archived: !conversation.archived, updatedAt: Date.now() } : conversation
+    );
+    setConversations(updated);
+    saveConversations(updated);
+
+    if (activeConvId === id) {
+      const nextVisible = updated.find((conversation) => !conversation.archived);
+      setActiveConvId(nextVisible?.id || null);
     }
   };
 
@@ -158,6 +172,7 @@ export default function Home() {
     model: ModelType,
     attachments?: Attachment[],
     mode: 'chat' | 'image' = 'chat',
+    temporary = false,
     baseConversations = conversations
   ) => {
     if (!content.trim() && (!attachments || attachments.length === 0)) return;
@@ -171,6 +186,9 @@ export default function Home() {
         id: makeId('conv'),
         title: createTitle(content, attachments),
         pinned: false,
+        archived: false,
+        temporary,
+        tags: createTags(content, attachments, mode),
         createdAt: timestamp,
         updatedAt: timestamp,
         model,
@@ -208,6 +226,8 @@ export default function Home() {
       ...targetConversation,
       title: isFirstMessage ? createTitle(content, attachments) : targetConversation.title,
       model,
+      temporary: targetConversation.temporary || temporary,
+      tags: targetConversation.tags?.length ? targetConversation.tags : createTags(content, attachments, mode),
       updatedAt: timestamp,
       messages: [...targetConversation.messages, userMessage, assistantMessage],
     };
@@ -217,7 +237,7 @@ export default function Home() {
     );
 
     setConversations(nextConversations);
-    saveConversations(nextConversations);
+    if (!temporary) saveConversations(nextConversations.filter((conversation) => !conversation.temporary));
     setCurrentModel(model);
     setIsStreaming(true);
 
@@ -254,7 +274,7 @@ export default function Home() {
               : conversation
           );
 
-          saveConversations(updated);
+          saveConversations(updated.filter((conversation) => !conversation.temporary));
           return updated;
         });
       } catch (error: any) {
@@ -278,7 +298,7 @@ export default function Home() {
               : conversation
           );
 
-          saveConversations(updated);
+          saveConversations(updated.filter((conversation) => !conversation.temporary));
           return updated;
         });
       }
@@ -326,7 +346,7 @@ export default function Home() {
                 : conversation
             );
 
-            saveConversations(updated);
+            saveConversations(updated.filter((conversation) => !conversation.temporary));
             return updated;
           });
         },
@@ -352,7 +372,7 @@ export default function Home() {
                 : conversation
             );
 
-            saveConversations(updated);
+            saveConversations(updated.filter((conversation) => !conversation.temporary));
             return updated;
           });
         },
@@ -387,6 +407,7 @@ export default function Home() {
       currentModel,
       lastUserMessage.attachments,
       'chat',
+      Boolean(activeConversation.temporary),
       updatedConversations
     );
   };
@@ -401,6 +422,22 @@ export default function Home() {
     setConversations([]);
     setActiveConvId(null);
     saveConversations([]);
+  };
+
+  const handleExportActiveMarkdown = () => {
+    if (!activeConversation) return;
+    downloadText(
+      `${safeFileName(activeConversation.title || 'cothink-chat')}.md`,
+      conversationToMarkdown(activeConversation)
+    );
+  };
+
+  const handleToggleFavoriteModel = (model: ModelType) => {
+    const exists = settings.favoriteModels.includes(model);
+    const favoriteModels = exists
+      ? settings.favoriteModels.filter((item) => item !== model)
+      : [model, ...settings.favoriteModels].slice(0, 12);
+    handleSaveSettings({ ...settings, favoriteModels });
   };
 
   const openSettings = (tab: SettingsTab = 'general') => {
@@ -421,13 +458,14 @@ export default function Home() {
       <Sidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((value) => !value)}
-        conversations={conversations}
+        conversations={visibleConversations}
         activeConvId={activeConvId}
         onSelectConversation={handleSelectConversation}
         onNewChat={handleNewChat}
         onDeleteConversation={handleDeleteConversation}
         onRenameConversation={handleRenameConversation}
         onTogglePin={handleTogglePin}
+        onToggleArchive={handleToggleArchive}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenSettings={() => openSettings('general')}
         onOpenMemory={() => openSettings('memory')}
@@ -440,6 +478,9 @@ export default function Home() {
           onToggleSidebar={() => setSidebarOpen((value) => !value)}
           onNewChat={handleNewChat}
           onOpenSearch={() => setIsSearchOpen(true)}
+          onExportChat={handleExportActiveMarkdown}
+          canExport={Boolean(activeConversation)}
+          temporary={Boolean(activeConversation?.temporary)}
         />
 
         <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -461,6 +502,8 @@ export default function Home() {
           models={models}
           modelsLoading={modelsLoading}
           modelsError={modelsError}
+          favoriteModels={settings.favoriteModels}
+          onToggleFavoriteModel={handleToggleFavoriteModel}
         />
       </main>
 
@@ -479,6 +522,7 @@ export default function Home() {
         onSaveSettings={handleSaveSettings}
         conversations={conversations}
         onClearAllConversations={handleClearAllConversations}
+        onExportChat={handleExportActiveMarkdown}
         models={models}
         modelsLoading={modelsLoading}
         modelsError={modelsError}
@@ -491,4 +535,57 @@ function createTitle(content: string, attachments?: Attachment[]) {
   const fromText = content.trim().replace(/\s+/g, ' ').slice(0, 46);
   if (fromText) return fromText;
   return attachments?.[0]?.name ? `Review ${attachments[0].name}` : 'New chat';
+}
+
+function createTags(content: string, attachments?: Attachment[], mode: 'chat' | 'image' = 'chat') {
+  const text = content.toLowerCase();
+  const tags = new Set<string>();
+  if (mode === 'image') tags.add('image');
+  if (attachments?.length) tags.add('files');
+  if (/\b(code|bug|error|typescript|react|api|function|debug)\b/.test(text)) tags.add('coding');
+  if (/\b(write|draft|email|copy|seo|ad|marketing|product)\b/.test(text)) tags.add('writing');
+  if (/\b(research|source|compare|analyze|report|summary)\b/.test(text)) tags.add('research');
+  return Array.from(tags).slice(0, 4);
+}
+
+function conversationToMarkdown(conversation: Conversation) {
+  const lines = [
+    `# ${conversation.title}`,
+    '',
+    `- Model: ${conversation.model}`,
+    `- Created: ${new Date(conversation.createdAt).toISOString()}`,
+    `- Updated: ${new Date(conversation.updatedAt).toISOString()}`,
+    conversation.tags?.length ? `- Tags: ${conversation.tags.join(', ')}` : '',
+    '',
+  ].filter(Boolean);
+
+  for (const message of conversation.messages) {
+    lines.push(`## ${message.role === 'user' ? 'User' : 'CoThink'}`, '');
+    if (message.attachments?.length) {
+      lines.push(
+        ...message.attachments.map((attachment) => `- Attachment: ${attachment.name} (${attachment.mimeType || attachment.type})`),
+        ''
+      );
+    }
+    if (message.imageUrl) lines.push(`![Generated image](${message.imageUrl})`, '');
+    lines.push(message.content || '', '');
+  }
+
+  return lines.join('\n');
+}
+
+function safeFileName(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || 'cothink-chat';
+}
+
+function downloadText(filename: string, content: string) {
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }

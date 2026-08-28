@@ -13,6 +13,7 @@ interface SettingsModalProps {
   onSaveSettings: (newSettings: UserSettings) => void;
   conversations: Conversation[];
   onClearAllConversations: () => void;
+  onExportChat: () => void;
   models: ModelInfo[];
   modelsLoading: boolean;
   modelsError?: string;
@@ -28,6 +29,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveSettings,
   conversations,
   onClearAllConversations,
+  onExportChat,
   models,
   modelsLoading,
   modelsError,
@@ -487,6 +489,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Download className="h-3.5 w-3.5" />
                     Export
                   </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-[#3a3a3a] bg-[#262626] p-4">
+                  <div>
+                    <div className="font-semibold text-white">Export current chat</div>
+                    <div className="text-xs text-zinc-400">Download the active conversation as Markdown.</div>
+                  </div>
+                  <button
+                    onClick={onExportChat}
+                    className="flex items-center gap-2 rounded-lg bg-[#383838] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#444444]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Markdown
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-[#3a3a3a] bg-[#262626] p-4">
+                  <div className="font-semibold text-white">History health</div>
+                  <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="rounded-lg bg-[#303030] p-2">
+                      <div className="text-base font-semibold text-white">{conversations.length}</div>
+                      <div className="text-zinc-500">Total</div>
+                    </div>
+                    <div className="rounded-lg bg-[#303030] p-2">
+                      <div className="text-base font-semibold text-white">
+                        {conversations.filter((conversation) => conversation.archived).length}
+                      </div>
+                      <div className="text-zinc-500">Archived</div>
+                    </div>
+                    <div className="rounded-lg bg-[#303030] p-2">
+                      <div className="text-base font-semibold text-white">
+                        {conversations.filter((conversation) => conversation.messages.some((message) => message.attachments?.length)).length}
+                      </div>
+                      <div className="text-zinc-500">With files</div>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4 rounded-xl border border-red-900/40 bg-[#262626] p-4">

@@ -50,6 +50,9 @@ export interface Conversation {
   id: string;
   title: string;
   pinned: boolean;
+  archived?: boolean;
+  temporary?: boolean;
+  tags?: string[];
   createdAt: number;
   updatedAt: number;
   model: ModelType;
@@ -58,6 +61,7 @@ export interface Conversation {
 
 export interface UserSettings {
   defaultModel: ModelType;
+  favoriteModels: ModelType[];
   userName: string;
   customInstructions: {
     aboutUser: string;

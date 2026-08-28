@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import {
   Brain,
+  Archive,
   Edit2,
   MessageSquare,
   PanelLeftClose,
@@ -24,6 +25,7 @@ interface SidebarProps {
   onDeleteConversation: (id: string) => void;
   onRenameConversation: (id: string, newTitle: string) => void;
   onTogglePin: (id: string) => void;
+  onToggleArchive: (id: string) => void;
   onOpenSearch: () => void;
   onOpenSettings: () => void;
   onOpenMemory: () => void;
@@ -40,6 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onDeleteConversation,
   onRenameConversation,
   onTogglePin,
+  onToggleArchive,
   onOpenSearch,
   onOpenSettings,
   onOpenMemory,
@@ -120,6 +123,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 setEditTitle={setEditTitle}
                 onSelectConversation={onSelectConversation}
                 onTogglePin={onTogglePin}
+                onToggleArchive={onToggleArchive}
                 onDeleteConversation={onDeleteConversation}
                 startRename={startRename}
                 submitRename={submitRename}
@@ -135,6 +139,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               setEditTitle={setEditTitle}
               onSelectConversation={onSelectConversation}
               onTogglePin={onTogglePin}
+              onToggleArchive={onToggleArchive}
               onDeleteConversation={onDeleteConversation}
               startRename={startRename}
               submitRename={submitRename}
@@ -185,6 +190,7 @@ interface ConversationGroupProps {
   setEditTitle: (value: string) => void;
   onSelectConversation: (id: string) => void;
   onTogglePin: (id: string) => void;
+  onToggleArchive: (id: string) => void;
   onDeleteConversation: (id: string) => void;
   startRename: (conversation: Conversation, event: React.MouseEvent) => void;
   submitRename: (id: string) => void;
@@ -199,6 +205,7 @@ const ConversationGroup: React.FC<ConversationGroupProps> = ({
   setEditTitle,
   onSelectConversation,
   onTogglePin,
+  onToggleArchive,
   onDeleteConversation,
   startRename,
   submitRename,
@@ -241,6 +248,11 @@ const ConversationGroup: React.FC<ConversationGroupProps> = ({
                 <>
                   <MessageSquare className="h-4 w-4 shrink-0 text-zinc-500" />
                   <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
+                  {conversation.tags && conversation.tags.length > 0 && (
+                    <span className="hidden shrink-0 rounded-full bg-[#333333] px-1.5 py-0.5 text-[10px] text-zinc-400 xl:inline">
+                      {conversation.tags[0]}
+                    </span>
+                  )}
                   <span className="flex shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100">
                     <button
                       onClick={(event) => {
@@ -258,6 +270,16 @@ const ConversationGroup: React.FC<ConversationGroupProps> = ({
                       title="Rename chat"
                     >
                       <Edit2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onToggleArchive(conversation.id);
+                      }}
+                      className="rounded-md p-1 text-zinc-500 transition hover:bg-[#333333] hover:text-zinc-200"
+                      title="Archive chat"
+                    >
+                      <Archive className="h-3.5 w-3.5" />
                     </button>
                     <button
                       onClick={(event) => {

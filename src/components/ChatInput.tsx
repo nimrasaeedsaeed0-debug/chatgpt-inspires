@@ -11,7 +11,9 @@ import {
   MicOff,
   Paperclip,
   Plus,
+  ShieldCheck,
   Square,
+  Wand2,
   X,
 } from 'lucide-react';
 import { ModelSelector } from './ModelSelector';
@@ -22,7 +24,8 @@ interface ChatInputProps {
     content: string,
     model: ModelType,
     attachments?: Attachment[],
-    mode?: 'chat' | 'image'
+    mode?: 'chat' | 'image',
+    temporary?: boolean
   ) => void;
   isStreaming: boolean;
   onStopStreaming: () => void;
@@ -31,6 +34,8 @@ interface ChatInputProps {
   models: ModelInfo[];
   modelsLoading: boolean;
   modelsError?: string;
+  favoriteModels: ModelType[];
+  onToggleFavoriteModel: (model: ModelType) => void;
 }
 
 const accept = [
@@ -76,6 +81,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   models,
   modelsLoading,
   modelsError,
+  favoriteModels,
+  onToggleFavoriteModel,
 }) => {
   const [input, setInput] = useState('');
   const [showAttachMenu, setShowAttachMenu] = useState(false);
@@ -84,6 +91,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [uploadError, setUploadError] = useState('');
   const [dragActive, setDragActive] = useState(false);
   const [mode, setMode] = useState<'chat' | 'image'>('chat');
+  const [temporary, setTemporary] = useState(false);
+  const [showPromptLibrary, setShowPromptLibrary] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -113,12 +122,24 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     if (!input.trim() && attachments.length === 0) return;
 
     const readyAttachments = attachments.filter((attachment) => attachment.status !== 'error');
-    onSendMessage(input.trim(), currentModel, readyAttachments, mode);
+    onSendMessage(input.trim(), currentModel, readyAttachments, mode, temporary);
     setInput('');
     setAttachments([]);
     setUploadError('');
 
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
+  };
+
+  const applyTemplate = (template: string) => {
+    setInput(template);
+    setShowPromptLibrary(false);
+    requestAnimationFrame(adjustHeight);
+    textareaRef.current?.focus();
+  };
+
+  const recommendModel = () => {
+    const recommended = chooseRecommendedModel(models, input, attachments, mode);
+    if (recommended) onModelChange(recommended.id);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -327,7 +348,41 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               <ImageIcon className="h-3.5 w-3.5" />
               Image
             </button>
+            <button
+              type="button"
+              onClick={() => setTemporary((value) => !value)}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition ${
+                temporary ? 'bg-blue-500/20 text-blue-100' : 'text-zinc-400 hover:bg-[#3a3a3a] hover:text-zinc-200'
+              }`}
+              title="Temporary chats stay in this session and are not saved to browser history."
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Temporary
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPromptLibrary((value) => !value)}
+              className="rounded-full px-3 py-1 text-xs text-zinc-400 transition hover:bg-[#3a3a3a] hover:text-zinc-200"
+            >
+              Prompts
+            </button>
           </div>
+
+          {showPromptLibrary && (
+            <div className="animate-pop mb-2 grid gap-2 rounded-2xl border border-[#444444] bg-[#242424] p-2 sm:grid-cols-2">
+              {PROMPT_TEMPLATES.map((template) => (
+                <button
+                  key={template.title}
+                  type="button"
+                  onClick={() => applyTemplate(template.prompt)}
+                  className="rounded-xl border border-[#3a3a3a] bg-[#2b2b2b] p-3 text-left transition hover:border-[#555555] hover:bg-[#333333]"
+                >
+                  <span className="block text-xs font-semibold text-zinc-100">{template.title}</span>
+                  <span className="mt-1 block text-[11px] leading-4 text-zinc-500">{template.description}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex items-end gap-2">
             <div className="relative shrink-0">
@@ -377,7 +432,18 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 loading={modelsLoading}
                 error={modelsError}
                 imageMode={mode === 'image'}
+                favoriteModels={favoriteModels}
+                onToggleFavoriteModel={onToggleFavoriteModel}
               />
+
+              <button
+                type="button"
+                onClick={recommendModel}
+                className="hidden rounded-full p-2 text-zinc-300 transition hover:bg-[#424242] hover:text-white sm:block"
+                title="Recommend a model for this message"
+              >
+                <Wand2 className="h-4 w-4" />
+              </button>
 
               <button
                 type="button"
@@ -423,7 +489,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         </div>
 
         <p className="mt-2 text-center text-[11px] text-zinc-500">
-          CoThink can make mistakes. Check important info.
+          {temporary ? 'Temporary chat: not saved to browser history. ' : ''}
+          {estimateTokens(input, attachments).toLocaleString()} est. tokens · CoThink can make mistakes.
         </p>
       </div>
     </div>
@@ -484,4 +551,69 @@ function formatBytes(bytes: number) {
   const units = ['B', 'KB', 'MB'];
   const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
   return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+const PROMPT_TEMPLATES = [
+  {
+    title: 'Deep research brief',
+    description: 'A sourced, decision-ready research prompt.',
+    prompt:
+      'Research this deeply and create a decision-ready brief. Include key facts, tradeoffs, risks, source-quality notes, and the best next action: ',
+  },
+  {
+    title: 'Code review',
+    description: 'Find bugs, security issues, and cleanup opportunities.',
+    prompt:
+      'Act as a senior engineer. Review this code for bugs, edge cases, performance issues, security risks, and UX problems. Give exact fixes first, then explain: ',
+  },
+  {
+    title: 'Business plan',
+    description: 'Turns an idea into an execution plan.',
+    prompt:
+      'Turn this idea into a practical business plan with target customer, offer, pricing, acquisition, operations, risks, and a 7-day action plan: ',
+  },
+  {
+    title: 'Upload analysis',
+    description: 'Uses attached files as the source of truth.',
+    prompt:
+      'Analyze the attached file(s). Summarize the important points, identify issues, and answer using only the uploaded material unless I ask otherwise.',
+  },
+];
+
+function estimateTokens(input: string, attachments: Attachment[]) {
+  const attachmentChars = attachments.reduce((sum, attachment) => {
+    const chunks = attachment.chunks?.join(' ') || attachment.extractedText || '';
+    return sum + Math.min(chunks.length, 12000);
+  }, 0);
+
+  return Math.max(1, Math.ceil((input.length + attachmentChars) / 4));
+}
+
+function chooseRecommendedModel(
+  models: ModelInfo[],
+  input: string,
+  attachments: Attachment[],
+  mode: 'chat' | 'image'
+) {
+  if (mode === 'image') return models.find((model) => model.capabilities.includes('image'));
+
+  const needsVision = attachments.some((attachment) => attachment.imageDataUrl);
+  const longContext = estimateTokens(input, attachments) > 24000;
+  const coding = /\b(code|bug|debug|typescript|react|api|sql|function)\b/i.test(input);
+
+  const candidates = models.filter((model) => model.capabilities.includes('text'));
+  if (needsVision) {
+    const vision = candidates.find((model) => model.capabilities.includes('vision') && /gpt-4o|gemini|claude/i.test(model.apiModelId));
+    if (vision) return vision;
+  }
+  if (longContext) {
+    return candidates
+      .filter((model) => (model.contextLength || 0) >= 128000)
+      .sort((a, b) => (b.contextLength || 0) - (a.contextLength || 0))[0];
+  }
+  if (coding) {
+    return candidates.find((model) => /qwen.*coder|claude|gpt-4.1|deepseek/i.test(model.apiModelId)) || candidates[0];
+  }
+
+  return candidates.find((model) => /gpt-4o-mini|gemini.*flash|claude.*haiku/i.test(model.apiModelId)) || candidates[0];
 }

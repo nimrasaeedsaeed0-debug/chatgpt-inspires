@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronDown, ImageIcon, Loader2, Search, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, ImageIcon, Loader2, Search, Sparkles, Star } from 'lucide-react';
 import { FAMILY_ORDER, PROVIDER_LABELS } from '../lib/model-registry';
 import { ModelInfo, ModelType } from '../lib/types';
 
@@ -12,6 +12,8 @@ interface ModelSelectorProps {
   loading: boolean;
   error?: string;
   imageMode?: boolean;
+  favoriteModels?: ModelType[];
+  onToggleFavoriteModel?: (model: ModelType) => void;
 }
 
 export const ModelSelector: React.FC<ModelSelectorProps> = ({
@@ -21,6 +23,8 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
   loading,
   error,
   imageMode = false,
+  favoriteModels = [],
+  onToggleFavoriteModel,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -42,10 +46,16 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     );
   }, [query, usableModels]);
 
-  const grouped = FAMILY_ORDER.map((family) => ({
-    family,
-    models: filteredModels.filter((model) => model.family === family),
-  })).filter((group) => group.models.length > 0);
+  const grouped = [
+    {
+      family: 'Favorites',
+      models: filteredModels.filter((model) => favoriteModels.includes(model.id)),
+    },
+    ...FAMILY_ORDER.map((family) => ({
+      family,
+      models: filteredModels.filter((model) => model.family === family),
+    })),
+  ].filter((group) => group.models.length > 0);
 
   return (
     <div className="relative">
@@ -131,7 +141,36 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                             {PROVIDER_LABELS[model.provider]} · {model.apiModelId}
                           </div>
                         </div>
-                        {active && <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#10a37f]" />}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {onToggleFavoriteModel && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onToggleFavoriteModel(model.id);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  onToggleFavoriteModel(model.id);
+                                }
+                              }}
+                              className="rounded-md p-1 text-zinc-500 transition hover:bg-[#444444] hover:text-yellow-200"
+                              title={favoriteModels.includes(model.id) ? 'Remove favorite' : 'Favorite model'}
+                            >
+                              <Star
+                                className={`h-3.5 w-3.5 ${
+                                  favoriteModels.includes(model.id)
+                                    ? 'fill-yellow-300 text-yellow-300'
+                                    : ''
+                                }`}
+                              />
+                            </span>
+                          )}
+                          {active && <Check className="mt-0.5 h-4 w-4 text-[#10a37f]" />}
+                        </div>
                       </button>
                     );
                   })}

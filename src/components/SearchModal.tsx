@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Search, MessageSquare, X, ArrowRight } from 'lucide-react';
+import { Archive, ArrowRight, MessageSquare, Paperclip, Search, Tag, X } from 'lucide-react';
 import { Conversation } from '../lib/types';
 
 interface SearchModalProps {
@@ -20,13 +20,31 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const [query, setQuery] = useState('');
 
   const filteredConversations = useMemo(() => {
-    if (!query.trim()) return conversations.slice(0, 8);
-    const q = query.toLowerCase();
-    return conversations.filter(
-      (c) =>
-        c.title.toLowerCase().includes(q) ||
-        c.messages.some((m) => m.content.toLowerCase().includes(q))
-    );
+    const q = query.trim().toLowerCase();
+    const scored = conversations.map((conversation) => {
+      const haystack = [
+        conversation.title,
+        conversation.model,
+        ...(conversation.tags || []),
+        ...conversation.messages.map((message) => message.content),
+        ...conversation.messages.flatMap((message) => message.attachments?.map((attachment) => attachment.name) || []),
+      ].join(' ').toLowerCase();
+
+      let score = 0;
+      if (!q) score = conversation.pinned ? 3 : 1;
+      if (conversation.title.toLowerCase().includes(q)) score += 8;
+      if ((conversation.tags || []).some((tag) => tag.toLowerCase().includes(q))) score += 5;
+      if (conversation.model.toLowerCase().includes(q)) score += 3;
+      if (haystack.includes(q)) score += 2;
+
+      return { conversation, score };
+    });
+
+    return scored
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score || b.conversation.updatedAt - a.conversation.updatedAt)
+      .slice(0, q ? 20 : 8)
+      .map((item) => item.conversation);
   }, [query, conversations]);
 
   if (!isOpen) return null;
@@ -79,6 +97,26 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     </div>
                     <div className="text-xs text-zinc-500 truncate">
                       {conv.messages[0]?.content || 'Empty chat'}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-zinc-500">
+                      {conv.archived && (
+                        <span className="flex items-center gap-1 rounded bg-[#333333] px-1.5 py-0.5">
+                          <Archive className="h-3 w-3" />
+                          archived
+                        </span>
+                      )}
+                      {conv.messages.some((message) => message.attachments?.length) && (
+                        <span className="flex items-center gap-1 rounded bg-[#333333] px-1.5 py-0.5">
+                          <Paperclip className="h-3 w-3" />
+                          files
+                        </span>
+                      )}
+                      {(conv.tags || []).slice(0, 3).map((tag) => (
+                        <span key={tag} className="flex items-center gap-1 rounded bg-[#333333] px-1.5 py-0.5">
+                          <Tag className="h-3 w-3" />
+                          {tag}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </div>

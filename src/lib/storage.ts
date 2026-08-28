@@ -3,6 +3,7 @@ import { DEFAULT_MODEL_ID } from './model-registry';
 
 export const DEFAULT_SETTINGS: UserSettings = {
   defaultModel: 'openrouter:openai/gpt-4o-mini',
+  favoriteModels: [],
   userName: 'Ahmad raza',
   customInstructions: {
     aboutUser: '',
@@ -20,6 +21,9 @@ const normalizeConversation = (conversation: Conversation): Conversation => ({
   ...conversation,
   model: normalizeModelId(conversation.model),
   pinned: Boolean(conversation.pinned),
+  archived: Boolean(conversation.archived),
+  temporary: Boolean(conversation.temporary),
+  tags: Array.isArray(conversation.tags) ? conversation.tags.filter(Boolean).slice(0, 6) : [],
   messages: Array.isArray(conversation.messages) ? conversation.messages : [],
 });
 
@@ -62,6 +66,9 @@ export const getSavedSettings = (): UserSettings => {
       ...DEFAULT_SETTINGS,
       ...parsed,
       defaultModel: normalizeModelId(parsed.defaultModel),
+      favoriteModels: Array.isArray(parsed.favoriteModels)
+        ? parsed.favoriteModels.map(normalizeModelId).filter(Boolean).slice(0, 12)
+        : [],
       customInstructions: {
         ...DEFAULT_SETTINGS.customInstructions,
         ...(parsed.customInstructions || {}),
