@@ -12,8 +12,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
 };
 
 const STORAGE_KEYS = {
-  CONVERSATIONS: 'chatgpt_conversations_v2',
-  SETTINGS: 'chatgpt_settings_v2',
+  CONVERSATIONS: 'cothink_conversations_v3',
+  SETTINGS: 'cothink_settings_v3',
 };
 
 const normalizeConversation = (conversation: Conversation): Conversation => ({

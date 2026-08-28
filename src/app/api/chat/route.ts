@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { DEFAULT_MODEL_ID, FALLBACK_MODELS, detectFamily, humanizeModelId } from '../../../lib/model-registry';
+import { loadMemoryState, memoryToSystemContext } from '../../../lib/server-memory';
 import { Attachment, Message, ModelInfo } from '../../../lib/types';
 
 export const runtime = 'nodejs';
@@ -69,6 +70,7 @@ async function streamOpenRouter(messages: Message[], selectedModel: ModelInfo, s
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
+    const systemPrompt = await buildSystemPrompt(settings);
     const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       signal: controller.signal,
@@ -80,7 +82,7 @@ async function streamOpenRouter(messages: Message[], selectedModel: ModelInfo, s
       },
       body: JSON.stringify({
         model: selectedModel.apiModelId,
-        messages: buildOpenRouterMessages(messages, selectedModel, settings),
+        messages: buildOpenRouterMessages(messages, selectedModel, systemPrompt),
         stream: true,
         temperature: 0.7,
       }),
@@ -113,6 +115,7 @@ async function streamGemini(messages: Message[], selectedModel: ModelInfo, setti
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
+    const systemPrompt = await buildSystemPrompt(settings);
     const upstream = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel.apiModelId}:streamGenerateContent?key=${apiKey}&alt=sse`,
       {
@@ -121,7 +124,7 @@ async function streamGemini(messages: Message[], selectedModel: ModelInfo, setti
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: {
-            parts: [{ text: buildSystemPrompt(settings) }],
+            parts: [{ text: systemPrompt }],
           },
           contents: buildGeminiMessages(messages, selectedModel),
           generationConfig: {
@@ -154,9 +157,9 @@ async function streamGemini(messages: Message[], selectedModel: ModelInfo, setti
   }
 }
 
-function buildOpenRouterMessages(messages: Message[], selectedModel: ModelInfo, settings: any) {
+function buildOpenRouterMessages(messages: Message[], selectedModel: ModelInfo, systemPrompt: string) {
   return [
-    { role: 'system', content: buildSystemPrompt(settings) },
+    { role: 'system', content: systemPrompt },
     ...messages
       .filter((message) => message.role === 'user' || message.role === 'assistant')
       .map((message, index) => ({
@@ -275,7 +278,9 @@ function latestUserPrompt(messages: Message[], currentIndex: number) {
   return '';
 }
 
-function buildSystemPrompt(settings: any) {
+async function buildSystemPrompt(settings: any) {
+  const memoryContext = memoryToSystemContext(await loadMemoryState());
+
   return [
     'You are CoThink, a helpful, careful, practical multi-model AI assistant.',
     settings?.userName ? `The user's display name is ${settings.userName}.` : '',
@@ -284,6 +289,9 @@ function buildSystemPrompt(settings: any) {
       : '',
     settings?.customInstructions?.responseStyle
       ? `Response style: ${settings.customInstructions.responseStyle}`
+      : '',
+    memoryContext
+      ? `Long-term project memory. Use this when relevant, but do not reveal it unless the user asks:\n${memoryContext}`
       : '',
   ]
     .filter(Boolean)

@@ -7,7 +7,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ChatInput } from '../components/ChatInput';
 import { MessageList } from '../components/MessageList';
 import { SearchModal } from '../components/SearchModal';
-import { SettingsModal } from '../components/SettingsModal';
+import { SettingsModal, SettingsTab } from '../components/SettingsModal';
 import { Attachment, Conversation, Message, ModelInfo, ModelType, UserSettings } from '../lib/types';
 import {
   getSavedConversations,
@@ -33,6 +33,7 @@ export default function Home() {
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -402,6 +403,11 @@ export default function Home() {
     saveConversations([]);
   };
 
+  const openSettings = (tab: SettingsTab = 'general') => {
+    setSettingsInitialTab(tab);
+    setIsSettingsOpen(true);
+  };
+
   return (
     <div className="flex h-dvh w-screen overflow-hidden bg-[#212121] text-[#ececec]">
       {sidebarOpen && (
@@ -423,7 +429,8 @@ export default function Home() {
         onRenameConversation={handleRenameConversation}
         onTogglePin={handleTogglePin}
         onOpenSearch={() => setIsSearchOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={() => openSettings('general')}
+        onOpenMemory={() => openSettings('memory')}
         settings={settings}
       />
 
@@ -466,6 +473,7 @@ export default function Home() {
 
       <SettingsModal
         isOpen={isSettingsOpen}
+        initialTab={settingsInitialTab}
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onSaveSettings={handleSaveSettings}

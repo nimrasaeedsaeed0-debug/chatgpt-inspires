@@ -65,3 +65,21 @@ export interface UserSettings {
   };
   soundEffects: boolean;
 }
+
+export type MemoryCategory = 'preference' | 'project' | 'business' | 'writing' | 'coding' | 'other';
+
+export interface MemoryEntry {
+  id: string;
+  content: string;
+  category: MemoryCategory;
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MemoryState {
+  projectName: string;
+  projectContext: string;
+  memories: MemoryEntry[];
+  updatedAt: number;
+}

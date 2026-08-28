@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import {
+  Brain,
   Edit2,
   MessageSquare,
   PanelLeftClose,
@@ -25,6 +26,7 @@ interface SidebarProps {
   onTogglePin: (id: string) => void;
   onOpenSearch: () => void;
   onOpenSettings: () => void;
+  onOpenMemory: () => void;
   settings: UserSettings;
 }
 
@@ -40,6 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTogglePin,
   onOpenSearch,
   onOpenSettings,
+  onOpenMemory,
   settings,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -140,7 +143,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      <div className="border-t border-[#2f2f2f] p-3">
+      <div className="space-y-2 border-t border-[#2f2f2f] p-3">
+        <button
+          onClick={onOpenMemory}
+          className="flex w-full items-center gap-3 rounded-xl p-2 text-left text-sm text-zinc-300 transition hover:bg-[#212121] hover:text-white"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#3a3a3a] bg-[#262626] text-[#88e0c5]">
+            <Brain className="h-4 w-4" />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-medium">Memory</span>
+            <span className="block truncate text-xs text-zinc-500">Project context</span>
+          </span>
+        </button>
         <button
           onClick={onOpenSettings}
           className="flex w-full items-center justify-between rounded-xl p-2 text-left transition hover:bg-[#212121]"

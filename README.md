@@ -16,6 +16,7 @@ Provider credentials stay server-side. The browser never asks for, stores, displ
 - File-aware chat context with chunking and simple relevance selection to avoid dumping huge documents into every prompt.
 - Vision-capable image attachments for models that support image input.
 - Optional Supabase storage for uploaded originals.
+- Persistent Memory & Project Context saved server-side in Supabase Storage.
 - Local browser conversation history with search, pin, rename, delete, export, and clear controls.
 - Subtle UI animations that respect `prefers-reduced-motion`.
 
@@ -39,6 +40,8 @@ Optional Supabase upload storage:
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here
 SUPABASE_STORAGE_BUCKET=cothink-uploads
+COTHINK_MEMORY_BUCKET=cothink-uploads
+COTHINK_MEMORY_PATH=state/default-workspace/memory.json
 ```
 
 Optional OpenRouter metadata:
@@ -78,7 +81,12 @@ Backend
   -> /api/chat    -> provider router -> streamed normalized text
   -> /api/images  -> OpenRouter image generation
   -> /api/files   -> validation -> extraction -> chunking -> optional Supabase storage
+  -> /api/memory  -> Supabase Storage JSON -> chat system context
 ```
+
+## Persistent Memory
+
+CoThink includes a Memory tab in Settings. Users can save project context and individual active memories, then the server adds them to future `/api/chat` requests automatically. This uses Supabase Storage through server-only environment variables; if Supabase is not configured, the UI shows a setup-needed state and does not pretend memory is available.
 
 ## Supported Uploads
 
