@@ -4,9 +4,12 @@ import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUp,
+  ChevronDown,
   FileText,
   ImageIcon,
+  Library,
   Loader2,
+  MessageSquare,
   Mic,
   MicOff,
   Paperclip,
@@ -93,6 +96,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [mode, setMode] = useState<'chat' | 'image'>('chat');
   const [temporary, setTemporary] = useState(false);
   const [showPromptLibrary, setShowPromptLibrary] = useState(false);
+  const [showToolMenu, setShowToolMenu] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -132,8 +136,30 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   const applyTemplate = (template: string) => {
     setInput(template);
+    setMode('chat');
     setShowPromptLibrary(false);
+    setShowToolMenu(false);
     requestAnimationFrame(adjustHeight);
+    textareaRef.current?.focus();
+  };
+
+  const selectTool = (tool: ComposerTool) => {
+    if (tool === 'chat') {
+      setMode('chat');
+      setShowPromptLibrary(false);
+    }
+
+    if (tool === 'image') {
+      setMode('image');
+      setShowPromptLibrary(false);
+    }
+
+    if (tool === 'prompts') {
+      setMode('chat');
+      setShowPromptLibrary(true);
+    }
+
+    setShowToolMenu(false);
     textareaRef.current?.focus();
   };
 
@@ -328,43 +354,60 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             className="hidden"
           />
 
-          <div className="mb-2 flex items-center gap-2 px-1">
-            <button
-              type="button"
-              onClick={() => setMode('chat')}
-              className={`rounded-full px-3 py-1 text-xs transition ${
-                mode === 'chat' ? 'bg-[#454545] text-white' : 'text-zinc-400 hover:bg-[#3a3a3a] hover:text-zinc-200'
-              }`}
-            >
-              Chat
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('image')}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition ${
-                mode === 'image' ? 'bg-[#10a37f] text-white' : 'text-zinc-400 hover:bg-[#3a3a3a] hover:text-zinc-200'
-              }`}
-            >
-              <ImageIcon className="h-3.5 w-3.5" />
-              Image
-            </button>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowToolMenu((value) => !value)}
+                className="flex items-center gap-2 rounded-full border border-[#454545] bg-[#262626] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:border-[#5a5a5a] hover:bg-[#343434]"
+                aria-expanded={showToolMenu}
+                aria-haspopup="menu"
+              >
+                <ActiveToolIcon mode={mode} promptLibraryOpen={showPromptLibrary} />
+                {showPromptLibrary ? 'Prompt library' : mode === 'image' ? 'Image generation' : 'Chat'}
+                <ChevronDown className={`h-3.5 w-3.5 text-zinc-400 transition ${showToolMenu ? 'rotate-180' : ''}`} />
+              </button>
+
+              {showToolMenu && (
+                <div className="animate-pop absolute left-0 top-9 z-50 w-64 rounded-2xl border border-[#454545] bg-[#202020] p-2 shadow-2xl" role="menu">
+                  {COMPOSER_TOOLS.map((tool) => {
+                    const selected =
+                      tool.id === 'prompts'
+                        ? showPromptLibrary
+                        : !showPromptLibrary && mode === tool.id;
+
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => selectTool(tool.id)}
+                        className={`flex w-full items-start gap-3 rounded-xl px-3 py-2 text-left transition ${
+                          selected ? 'bg-[#343434] text-white' : 'text-zinc-300 hover:bg-[#303030] hover:text-white'
+                        }`}
+                        role="menuitem"
+                      >
+                        <tool.icon className={`mt-0.5 h-4 w-4 ${tool.id === 'image' ? 'text-[#88e0c5]' : 'text-zinc-400'}`} />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">{tool.label}</span>
+                          <span className="mt-0.5 block text-xs leading-4 text-zinc-500">{tool.description}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => setTemporary((value) => !value)}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition ${
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                 temporary ? 'bg-blue-500/20 text-blue-100' : 'text-zinc-400 hover:bg-[#3a3a3a] hover:text-zinc-200'
               }`}
               title="Temporary chats stay in this session and are not saved to browser history."
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               Temporary
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPromptLibrary((value) => !value)}
-              className="rounded-full px-3 py-1 text-xs text-zinc-400 transition hover:bg-[#3a3a3a] hover:text-zinc-200"
-            >
-              Prompts
             </button>
           </div>
 
@@ -551,6 +594,46 @@ function formatBytes(bytes: number) {
   const units = ['B', 'KB', 'MB'];
   const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
   return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+type ComposerTool = 'chat' | 'image' | 'prompts';
+
+const COMPOSER_TOOLS = [
+  {
+    id: 'chat' as const,
+    label: 'Chat',
+    description: 'Ask, analyze, code, write, and reason with the selected model.',
+    icon: MessageSquare,
+  },
+  {
+    id: 'image' as const,
+    label: 'Image generation',
+    description: 'Create images from a prompt using an image-capable provider model.',
+    icon: ImageIcon,
+  },
+  {
+    id: 'prompts' as const,
+    label: 'Prompt library',
+    description: 'Start from polished prompts for research, coding, strategy, and writing.',
+    icon: Library,
+  },
+] satisfies Array<{
+  id: ComposerTool;
+  label: string;
+  description: string;
+  icon: React.ElementType;
+}>;
+
+function ActiveToolIcon({
+  mode,
+  promptLibraryOpen,
+}: {
+  mode: 'chat' | 'image';
+  promptLibraryOpen: boolean;
+}) {
+  if (promptLibraryOpen) return <Library className="h-3.5 w-3.5 text-zinc-300" />;
+  if (mode === 'image') return <ImageIcon className="h-3.5 w-3.5 text-[#88e0c5]" />;
+  return <MessageSquare className="h-3.5 w-3.5 text-zinc-300" />;
 }
 
 const PROMPT_TEMPLATES = [

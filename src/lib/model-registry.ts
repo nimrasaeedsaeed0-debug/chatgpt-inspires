@@ -1,7 +1,7 @@
 import { ModelCapability, ModelInfo, ModelProvider } from './types';
 
 export const DEFAULT_MODEL_ID = 'openrouter:openai/gpt-4o-mini';
-export const DEFAULT_IMAGE_MODEL_ID = 'openrouter:openai/gpt-image-1';
+export const DEFAULT_IMAGE_MODEL_ID = 'openrouter:google/gemini-2.5-flash-image';
 
 export const PROVIDER_LABELS: Record<ModelProvider, string> = {
   openrouter: 'OpenRouter',
@@ -31,7 +31,8 @@ const openRouterSeeds: OpenRouterSeed[] = [
   ['openai/gpt-4.1-nano', 'GPT-4.1 nano', 'OpenAI', ['text', 'vision'], 1047576],
   ['openai/o4-mini', 'o4 mini', 'OpenAI', ['text', 'vision'], 200000],
   ['openai/o3-mini', 'o3 mini', 'OpenAI', ['text'], 200000],
-  ['openai/gpt-image-1', 'GPT Image 1', 'Image', ['image'], 32000],
+  ['openai/gpt-5-image-mini', 'GPT-5 Image Mini', 'Image', ['text', 'vision', 'image'], 128000],
+  ['google/gemini-2.5-flash-image', 'Gemini 2.5 Flash Image', 'Google', ['text', 'vision', 'image'], 32768],
   ['anthropic/claude-3.5-sonnet', 'Claude 3.5 Sonnet', 'Anthropic', ['text', 'vision'], 200000],
   ['anthropic/claude-3.7-sonnet', 'Claude 3.7 Sonnet', 'Anthropic', ['text', 'vision'], 200000],
   ['anthropic/claude-sonnet-4', 'Claude Sonnet 4', 'Anthropic', ['text', 'vision'], 200000],
